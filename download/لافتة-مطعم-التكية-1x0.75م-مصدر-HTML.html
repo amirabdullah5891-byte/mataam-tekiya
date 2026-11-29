@@ -124,7 +124,18 @@
     -webkit-text-fill-color: transparent;
     text-shadow: 0 6px 12px rgba(0,0,0,0.5);
     margin: 10px 0;
-    letter-spacing: 0px;
+    letter-spacing: 2px;
+  }
+  /* إبراز حرف الياء في التكية */
+  .restaurant-name .ya-letter {
+    display: inline-block;
+    -webkit-text-fill-color: #FFE55C;
+    color: #FFE55C;
+    text-shadow:
+      0 0 10px rgba(255,215,0,0.8),
+      0 4px 8px rgba(0,0,0,0.6);
+    font-weight: 900;
+    margin-left: 2px;
   }
 
   .restaurant-subname {
@@ -451,8 +462,8 @@
           <polygon points="78,38 81,46 89,46 83,51 85,59 78,54 71,59 73,51 67,46 75,46" fill="#5D1A0D"/>
         </svg>
       </div>
-      <h1 class="restaurant-name">مطعم التكيّة</h1>
-      <div class="restaurant-subname">أبو أمنة الشعبي</div>
+      <h1 class="restaurant-name">مطعم التك<span class="ya-letter">ي</span>ة</h1>
+      <div class="restaurant-subname">ابوامنه الشعبي</div>
       <div class="tagline-box">
         <div class="tagline">أكلات شعبية سودانية أصيلة</div>
       </div>
