@@ -113,17 +113,21 @@
   .logo-circle svg { width: 68px; height: 68px; fill: #5D1A0D; }
 
   .restaurant-name {
-    font-family: 'Aref Ruqaa', 'Reem Kufi', serif;
-    font-size: 88px;
-    font-weight: 700;
-    line-height: 0.95;
+    font-family: 'Cairo', sans-serif;
+    font-size: 78px;
+    font-weight: 900;
+    line-height: 1;
     background: linear-gradient(180deg, #FFE55C 0%, #FFD700 40%, #B8860B 100%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
     text-shadow: 0 5px 10px rgba(0,0,0,0.5);
     margin: 5px 0;
-    letter-spacing: -2px;
+    letter-spacing: 0px;
+  }
+  .restaurant-name .taha {
+    display: inline-block;
+    font-family: 'Cairo', sans-serif;
   }
 
   .restaurant-subname {
@@ -244,7 +248,7 @@
   /* ============ قسم التواصل ============ */
   .contact-section {
     display: grid;
-    grid-template-columns: 1.3fr 0.8fr;
+    grid-template-columns: 1fr 1fr;
     gap: 14px;
     align-items: stretch;
   }
@@ -338,41 +342,75 @@
     margin-left: 4px;
   }
 
-  /* QR Code */
-  .qr-section {
-    background: rgba(0,0,0,0.35);
+  /* ============ قسم خطوات الطلب من المنيو ============ */
+  .menu-steps-section {
+    background: linear-gradient(135deg, rgba(255,215,0,0.18), rgba(184,134,11,0.3));
     border: 3px solid #FFD700;
     border-radius: 12px;
-    padding: 8px;
+    padding: 12px 16px;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
+    justify-content: space-between;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4);
   }
 
-  .qr-image {
-    width: 110px;
-    height: 110px;
-    background: #FFF8DC;
-    border-radius: 6px;
-    padding: 4px;
-    margin-bottom: 4px;
-  }
-  .qr-image img { width: 100%; height: 100%; }
-
-  .qr-label {
+  .menu-steps-title {
     font-family: 'Cairo', sans-serif;
-    font-size: 16px;
+    font-size: 22px;
     font-weight: 700;
     color: #FFD700;
-    line-height: 1.2;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
   }
-  .qr-sublabel {
+  .menu-steps-title svg { width: 26px; height: 26px; fill: #FF6B35; }
+
+  .menu-steps-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 4px 0;
+  }
+
+  .menu-step {
     font-family: 'Cairo', sans-serif;
-    font-size: 13px;
+    font-size: 17px;
+    font-weight: 600;
     color: #FFF8DC;
-    margin-top: 2px;
+    text-align: right;
+    padding-right: 10px;
+    border-right: 2px solid #FFD700;
+    line-height: 1.3;
+  }
+
+  .menu-url-box {
+    background: rgba(0,0,0,0.4);
+    border-radius: 8px;
+    padding: 8px 10px;
+    text-align: center;
+    margin-top: 6px;
+    border: 1.5px solid #FF6B35;
+  }
+
+  .menu-url-label {
+    font-family: 'Cairo', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #FFD700;
+    margin-bottom: 2px;
+  }
+
+  .menu-url {
+    font-family: 'Cairo', sans-serif;
+    font-size: 18px;
+    font-weight: 900;
+    color: #FFF;
+    direction: ltr;
+    letter-spacing: 0.5px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.8);
   }
 
   /* ============ الشريط السفلي - التخصصات ============ */
@@ -471,7 +509,7 @@
             <polygon points="78,38 81,46 89,46 83,51 85,59 78,54 71,59 73,51 67,46 75,46" fill="#5D1A0D"/>
           </svg>
         </div>
-        <h1 class="restaurant-name">مطعم التكية</h1>
+        <h1 class="restaurant-name">مطعم التكيّة</h1>
         <div class="restaurant-subname">أبو أمنة الشعبي</div>
         <div class="ornament">
           <div class="ornament-line"></div>
@@ -494,22 +532,12 @@
     <!-- العمود اليسار - الأطباق + التواصل -->
     <div class="right-section">
 
-      <!-- شبكة 5 صور أطباق -->
+      <!-- شبكة 3 صور أطباق -->
       <div class="dishes-grid">
         <div class="dish-card">
           <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/0b2de63b081e.jpg" alt="مشاوي">
           <div class="dish-overlay"></div>
           <div class="dish-label">مشاوي</div>
-        </div>
-        <div class="dish-card">
-          <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/6b9abd205ea1.jpg" alt="قراصة">
-          <div class="dish-overlay"></div>
-          <div class="dish-label">قراصة</div>
-        </div>
-        <div class="dish-card">
-          <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/76179167d534.jpg" alt="فول">
-          <div class="dish-overlay"></div>
-          <div class="dish-label">فول مدمس</div>
         </div>
         <div class="dish-card">
           <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/4fdcfc5dd74b.jpg" alt="سمك مشوي">
@@ -530,8 +558,8 @@
         <div class="contact-left">
           <div class="phones-box">
             <div class="contact-title">
-              <svg viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
-              للطلبات والتوصيل
+              <svg viewBox="0 0 24 24"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg>
+              الإدارة
             </div>
             <div class="phone-row">
               0100012345<span class="phone-separator">—</span>0129826066
@@ -550,14 +578,25 @@
           </div>
         </div>
 
-        <!-- يمين: QR Code -->
-        <div class="qr-section">
-          <div class="qr-image">
-            <img src="data:image/png;base64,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" alt="QR Code">
+
+        <!-- يمين: خطوات الطلب من المنيو الإلكتروني -->
+        <div class="menu-steps-section">
+          <div class="menu-steps-title">
+            <svg viewBox="0 0 24 24"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>
+            للطلب من المنيو
           </div>
-          <div class="qr-label">امسح للمنيو</div>
-          <div class="qr-sublabel">الإلكتروني</div>
+          <div class="menu-steps-list">
+            <div class="menu-step">١. ادخل الرابط بالأسفل</div>
+            <div class="menu-step">٢. اختر أطباقك المفضلة</div>
+            <div class="menu-step">٣. أرسل طلبك مباشرة</div>
+          </div>
+          <div class="menu-url-box">
+            <div class="menu-url-label">رابط المنيو الإلكتروني</div>
+            <div class="menu-url">mataam-tekiya.vercel.app/menu</div>
+          </div>
         </div>
+
+      </div>
 
       </div>
 
