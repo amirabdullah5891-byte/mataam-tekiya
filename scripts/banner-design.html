@@ -8,23 +8,21 @@
 <link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@400;500;600;700&family=Cairo:wght@400;600;700;900&family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  
   html, body { background: #222; }
-  
+
   #banner {
     width: 2500px;
     height: 700px;
     position: relative;
     overflow: hidden;
     background:
-      radial-gradient(ellipse at 30% 50%, rgba(139,0,0,0.5) 0%, transparent 65%),
+      radial-gradient(ellipse at 25% 50%, rgba(139,0,0,0.5) 0%, transparent 65%),
       radial-gradient(ellipse at 75% 50%, rgba(62,39,35,0.6) 0%, transparent 65%),
       linear-gradient(135deg, #5D1A0D 0%, #8B0000 35%, #6B1A0A 70%, #3E2723 100%);
     font-family: 'Cairo', sans-serif;
     color: #FFF8DC;
   }
-  
-  /* زخرفة الخلفية */
+
   .bg-pattern {
     position: absolute;
     inset: 0;
@@ -34,7 +32,7 @@
       repeating-linear-gradient(-45deg, transparent 0, transparent 80px, #FFD700 80px, #FFD700 82px);
     pointer-events: none;
   }
-  
+
   .bg-star {
     position: absolute;
     width: 250px;
@@ -44,8 +42,7 @@
   }
   .bg-star.s1 { top: -50px; left: 500px; }
   .bg-star.s2 { bottom: -60px; left: 1400px; }
-  
-  /* الإطار الذهبي */
+
   .frame-outer {
     position: absolute;
     inset: 16px;
@@ -59,8 +56,7 @@
     border: 2px solid rgba(255,215,0,0.5);
     pointer-events: none;
   }
-  
-  /* زوايا زخرفية */
+
   .corner {
     position: absolute;
     width: 80px;
@@ -72,44 +68,39 @@
   .corner.tr { top: 18px; right: 18px; transform: scaleX(-1); }
   .corner.bl { bottom: 18px; left: 18px; transform: scaleY(-1); }
   .corner.br { bottom: 18px; right: 18px; transform: scale(-1,-1); }
-  
-  /* التخطيط الرئيسي - يملأ كل المساحة */
+
+  /* التخطيط الرئيسي - عمود يمين للهوية + عمود يسار كبير للأطباق والتواصل */
   .layout {
     position: relative;
     width: 100%;
     height: 100%;
     display: grid;
-    grid-template-columns: 1.05fr 0.9fr 1.05fr;
-    padding: 50px 60px 110px 60px;
-    gap: 30px;
+    grid-template-columns: 0.85fr 1.55fr;
+    padding: 40px 60px 115px 60px;
+    gap: 25px;
     z-index: 2;
   }
-  
-  .col {
+
+  /* ============ العمود اليمين - الهوية ============ */
+  .identity {
+    text-align: center;
+    padding: 10px 0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     height: 100%;
   }
-  
-  /* ============ العمود اليمين - الهوية ============ */
-  .identity {
-    text-align: center;
-    padding: 10px 0;
-  }
-  
+
   .logo-circle {
-    width: 120px;
-    height: 120px;
-    margin: 0 auto 12px;
+    width: 110px;
+    height: 110px;
+    margin: 0 auto 10px;
     border-radius: 50%;
     background: radial-gradient(circle, #FFE55C 0%, #FFD700 50%, #B8860B 100%);
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow:
-      0 0 25px rgba(255,215,0,0.6),
-      inset 0 0 15px rgba(139,0,0,0.3);
+    box-shadow: 0 0 25px rgba(255,215,0,0.6), inset 0 0 15px rgba(139,0,0,0.3);
     position: relative;
   }
   .logo-circle::before {
@@ -119,15 +110,11 @@
     border: 2px solid rgba(255,215,0,0.5);
     border-radius: 50%;
   }
-  .logo-circle svg {
-    width: 75px;
-    height: 75px;
-    fill: #5D1A0D;
-  }
-  
+  .logo-circle svg { width: 68px; height: 68px; fill: #5D1A0D; }
+
   .restaurant-name {
     font-family: 'Aref Ruqaa', 'Reem Kufi', serif;
-    font-size: 110px;
+    font-size: 88px;
     font-weight: 700;
     line-height: 0.95;
     background: linear-gradient(180deg, #FFE55C 0%, #FFD700 40%, #B8860B 100%);
@@ -135,279 +122,318 @@
     background-clip: text;
     -webkit-text-fill-color: transparent;
     text-shadow: 0 5px 10px rgba(0,0,0,0.5);
-    margin: 8px 0;
-    letter-spacing: -3px;
+    margin: 5px 0;
+    letter-spacing: -2px;
   }
-  
+
   .restaurant-subname {
     font-family: 'Cairo', sans-serif;
-    font-size: 42px;
+    font-size: 36px;
     font-weight: 700;
     color: #FFF8DC;
-    margin: 8px 0 12px;
+    margin: 5px 0 8px;
     text-shadow: 0 2px 4px rgba(0,0,0,0.7);
   }
-  
+
   .ornament {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    margin: 8px 0;
+    margin: 6px 0;
   }
   .ornament-line {
     height: 2px;
-    width: 70px;
+    width: 60px;
     background: linear-gradient(90deg, transparent, #FFD700, transparent);
   }
   .ornament-diamond {
-    width: 12px;
-    height: 12px;
+    width: 10px;
+    height: 10px;
     background: #FFD700;
     transform: rotate(45deg);
   }
   .ornament-star {
     color: #FFD700;
-    font-size: 24px;
+    font-size: 22px;
   }
-  
+
   .tagline-box {
     display: inline-block;
-    padding: 10px 28px;
+    padding: 8px 22px;
     border-top: 2.5px solid #FFD700;
     border-bottom: 2.5px solid #FFD700;
     background: rgba(0,0,0,0.3);
-    margin-top: 5px;
+    margin-top: 4px;
   }
   .tagline {
     font-family: 'Amiri', serif;
-    font-size: 32px;
+    font-size: 26px;
     color: #FFD700;
     font-style: italic;
     font-weight: 700;
   }
-  
-  /* ============ العمود الأوسط - الصورة ============ */
-  .hero-wrap {
+
+  /* شعار تسويقي */
+  .marketing-slogan {
+    margin-top: 8px;
+    font-family: 'Amiri', serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: #FFF8DC;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.7);
+    line-height: 1.25;
+  }
+  .marketing-slogan .highlight {
+    color: #FF6B35;
+    font-size: 26px;
+  }
+
+  /* ============ العمود اليسار - الأطباق + التواصل ============ */
+  .right-section {
     display: flex;
     flex-direction: column;
-    justify-content: center;
     height: 100%;
+    gap: 16px;
   }
-  
-  .hero-image {
+
+  /* شبكة 5 صور أطباق */
+  .dishes-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    flex: 1;
+  }
+
+  .dish-card {
     position: relative;
-    width: 100%;
-    height: 100%;
-    max-height: 540px;
-    border-radius: 14px;
+    border-radius: 10px;
     overflow: hidden;
-    box-shadow:
-      0 0 40px rgba(255,107,53,0.5),
-      0 12px 30px rgba(0,0,0,0.6);
-    border: 6px solid;
-    border-image: linear-gradient(135deg, #FFD700 0%, #B8860B 50%, #FFD700 100%) 1;
+    border: 4px solid;
+    border-image: linear-gradient(135deg, #FFD700 0%, #B8860B 100%) 1;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+    aspect-ratio: 1;
   }
-  
-  .hero-image img {
+
+  .dish-card img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    filter: brightness(1.1) contrast(1.15) saturate(1.25);
+    filter: brightness(1.05) contrast(1.1) saturate(1.2);
   }
-  
-  .hero-overlay {
+
+  .dish-overlay {
     position: absolute;
     inset: 0;
-    background:
-      linear-gradient(180deg, transparent 50%, rgba(0,0,0,0.75) 100%),
-      radial-gradient(ellipse at center, transparent 40%, rgba(139,0,0,0.35) 100%);
+    background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,0.85) 100%);
   }
-  
-  .hero-badge {
+
+  .dish-label {
     position: absolute;
-    top: 22px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: linear-gradient(135deg, #FF6B35, #C41E3A);
-    color: #FFF8DC;
-    padding: 12px 32px;
-    border-radius: 35px;
-    font-family: 'Cairo', sans-serif;
-    font-size: 26px;
-    font-weight: 700;
-    box-shadow: 0 5px 15px rgba(0,0,0,0.5);
-    border: 2.5px solid #FFD700;
-    white-space: nowrap;
-    z-index: 2;
-  }
-  
-  .hero-caption {
-    position: absolute;
-    bottom: 22px;
+    bottom: 6px;
     left: 0;
     right: 0;
     text-align: center;
-    color: #FFF8DC;
-    font-family: 'Amiri', serif;
-    font-size: 34px;
+    color: #FFD700;
+    font-family: 'Cairo', sans-serif;
+    font-size: 18px;
     font-weight: 700;
-    text-shadow: 0 3px 8px rgba(0,0,0,0.9);
-    z-index: 2;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.9);
   }
-  
-  /* ============ العمود اليسار - التواصل ============ */
+
+  /* ============ قسم التواصل ============ */
   .contact-section {
-    text-align: center;
-    padding: 10px 0;
+    display: grid;
+    grid-template-columns: 1.3fr 0.8fr;
+    gap: 14px;
+    align-items: stretch;
   }
-  
+
+  .contact-left {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .phones-box {
+    background: linear-gradient(135deg, rgba(255,215,0,0.18), rgba(184,134,11,0.3));
+    border: 3px solid #FFD700;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.15);
+    text-align: center;
+  }
+
   .contact-title {
     font-family: 'Cairo', sans-serif;
-    font-size: 38px;
+    font-size: 26px;
     font-weight: 700;
     color: #FFD700;
-    margin-bottom: 12px;
+    margin-bottom: 4px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    gap: 8px;
   }
-  .contact-title svg {
-    width: 42px;
-    height: 42px;
-    fill: #FF6B35;
-  }
-  
-  .phones-box {
-    background: linear-gradient(135deg, rgba(255,215,0,0.18), rgba(184,134,11,0.3));
-    border: 3.5px solid #FFD700;
-    border-radius: 16px;
-    padding: 25px 20px;
-    margin: 0 auto 22px;
-    box-shadow:
-      0 8px 24px rgba(0,0,0,0.5),
-      inset 0 1px 0 rgba(255,255,255,0.18);
-  }
-  
+  .contact-title svg { width: 28px; height: 28px; fill: #FF6B35; }
+
   .phone-row {
     font-family: 'Cairo', sans-serif;
-    font-size: 52px;
+    font-size: 36px;
     font-weight: 900;
     color: #FFF8DC;
     letter-spacing: 2px;
-    text-shadow: 0 2px 6px rgba(0,0,0,0.7);
-    line-height: 1.2;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.7);
+    line-height: 1.15;
     direction: ltr;
   }
   .phone-separator {
     color: #FFD700;
-    margin: 0 10px;
-    font-size: 36px;
+    margin: 0 8px;
+    font-size: 26px;
   }
-  
+
   .address-box {
     background: rgba(0,0,0,0.35);
-    border-right: 5px solid #FFD700;
-    border-radius: 10px;
-    padding: 18px 22px;
-    margin: 0 auto 18px;
+    border-right: 4px solid #FFD700;
+    border-radius: 8px;
+    padding: 10px 14px;
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 10px;
     justify-content: center;
     text-align: right;
   }
-  .address-box svg {
-    width: 38px;
-    height: 38px;
-    fill: #FFD700;
-    flex-shrink: 0;
-  }
+  .address-box svg { width: 28px; height: 28px; fill: #FFD700; flex-shrink: 0; }
   .address-text {
     font-family: 'Cairo', sans-serif;
-    font-size: 30px;
+    font-size: 20px;
     font-weight: 700;
     color: #FFF8DC;
-    line-height: 1.3;
+    line-height: 1.2;
   }
-  
-  .closing-tag {
-    font-family: 'Amiri', serif;
-    font-style: italic;
-    font-size: 30px;
+
+  .whatsapp-row {
+    background: linear-gradient(135deg, #25D366 0%, #128C7E 100%);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  .whatsapp-row svg { width: 32px; height: 32px; fill: #FFF; flex-shrink: 0; }
+  .whatsapp-text {
+    font-family: 'Cairo', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: #FFF;
+    direction: ltr;
+  }
+  .whatsapp-label {
+    font-family: 'Cairo', sans-serif;
+    font-size: 18px;
+    color: #FFF8DC;
+    margin-left: 4px;
+  }
+
+  /* QR Code */
+  .qr-section {
+    background: rgba(0,0,0,0.35);
+    border: 3px solid #FFD700;
+    border-radius: 12px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .qr-image {
+    width: 110px;
+    height: 110px;
+    background: #FFF8DC;
+    border-radius: 6px;
+    padding: 4px;
+    margin-bottom: 4px;
+  }
+  .qr-image img { width: 100%; height: 100%; }
+
+  .qr-label {
+    font-family: 'Cairo', sans-serif;
+    font-size: 16px;
     font-weight: 700;
     color: #FFD700;
-    margin-top: 8px;
+    line-height: 1.2;
   }
-  
+  .qr-sublabel {
+    font-family: 'Cairo', sans-serif;
+    font-size: 13px;
+    color: #FFF8DC;
+    margin-top: 2px;
+  }
+
   /* ============ الشريط السفلي - التخصصات ============ */
   .specialties-bar {
     position: absolute;
-    bottom: 32px;
+    bottom: 28px;
     left: 60px;
     right: 60px;
-    padding: 16px 35px;
-    background: linear-gradient(90deg, rgba(0,0,0,0.6), rgba(139,0,0,0.5), rgba(0,0,0,0.6));
+    padding: 12px 30px;
+    background: linear-gradient(90deg, rgba(0,0,0,0.7), rgba(139,0,0,0.6), rgba(0,0,0,0.7));
     border-top: 3px solid #FFD700;
     border-bottom: 3px solid #FFD700;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 22px;
+    gap: 18px;
     z-index: 3;
     border-radius: 6px;
   }
-  
+
   .specialties-label {
     font-family: 'Reem Kufi', sans-serif;
-    font-size: 30px;
+    font-size: 24px;
     font-weight: 700;
     color: #FFD700;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     white-space: nowrap;
   }
-  .specialties-label svg {
-    width: 36px;
-    height: 36px;
-    fill: #FF6B35;
-  }
-  
+  .specialties-label svg { width: 28px; height: 28px; fill: #FF6B35; }
+
   .specialties-list {
     font-family: 'Cairo', sans-serif;
-    font-size: 30px;
+    font-size: 22px;
     font-weight: 700;
     color: #FFF8DC;
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
     flex-wrap: nowrap;
     white-space: nowrap;
   }
-  
-  .specialty-item {
-    display: inline-block;
-    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
-  }
-  
+
   .diamond {
     color: #FFD700;
-    font-size: 22px;
+    font-size: 18px;
   }
 </style>
 </head>
 <body style="margin:0;">
 <div id="banner">
   <div class="bg-pattern"></div>
-  
+
   <svg class="bg-star s1" viewBox="0 0 100 100"><polygon points="50,5 61,38 95,38 67,57 78,90 50,70 22,90 33,57 5,38 39,38" fill="#FFD700"/></svg>
   <svg class="bg-star s2" viewBox="0 0 100 100"><polygon points="50,5 61,38 95,38 67,57 78,90 50,70 22,90 33,57 5,38 39,38" fill="#FFD700"/></svg>
-  
+
   <div class="frame-outer"></div>
   <div class="frame-inner"></div>
-  
+
+  <!-- زوايا زخرفية -->
   <svg class="corner tl" viewBox="0 0 80 80">
     <path d="M8,8 L40,8 M8,8 L8,40 M8,8 L22,22 M22,8 L22,18 M8,22 L18,22" stroke="#FFD700" stroke-width="2.5" fill="none"/>
     <circle cx="8" cy="8" r="4" fill="#FFD700"/>
@@ -432,12 +458,12 @@
     <polygon points="40,8 36,4 36,12" fill="#FFD700"/>
     <polygon points="8,40 4,36 12,36" fill="#FFD700"/>
   </svg>
-  
+
   <!-- التخطيط الرئيسي -->
   <div class="layout">
-    
+
     <!-- العمود اليمين - الهوية -->
-    <div class="col identity">
+    <div class="identity">
       <div>
         <div class="logo-circle">
           <svg viewBox="0 0 100 100">
@@ -446,8 +472,6 @@
           </svg>
         </div>
         <h1 class="restaurant-name">مطعم التكية</h1>
-      </div>
-      <div>
         <div class="restaurant-subname">أبو أمنة الشعبي</div>
         <div class="ornament">
           <div class="ornament-line"></div>
@@ -460,44 +484,87 @@
           <div class="tagline">أكلات شعبية سودانية أصيلة</div>
         </div>
       </div>
-    </div>
-    
-    <!-- العمود الأوسط - الصورة -->
-    <div class="hero-wrap">
-      <div class="hero-image">
-        <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/0b2de63b081e.jpg" alt="مشاوي على الفحم">
-        <div class="hero-overlay"></div>
-        <div class="hero-badge">🔥 مشاوي على الفحم</div>
-        <div class="hero-caption">أشهى المشاوي الطازجة</div>
+
+      <div class="marketing-slogan">
+        <span class="highlight">🔥 أحسن مشاوي</span><br>
+        في الخرطوم والكلاكلة
       </div>
     </div>
-    
-    <!-- العمود اليسار - التواصل -->
-    <div class="col contact-section">
-      <div>
-        <div class="contact-title">
-          <svg viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
-          للطلبات والتوصيل
+
+    <!-- العمود اليسار - الأطباق + التواصل -->
+    <div class="right-section">
+
+      <!-- شبكة 5 صور أطباق -->
+      <div class="dishes-grid">
+        <div class="dish-card">
+          <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/0b2de63b081e.jpg" alt="مشاوي">
+          <div class="dish-overlay"></div>
+          <div class="dish-label">مشاوي</div>
         </div>
-        <div class="phones-box">
-          <div class="phone-row">
-            0100012345<span class="phone-separator">—</span>0129826066
+        <div class="dish-card">
+          <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/6b9abd205ea1.jpg" alt="قراصة">
+          <div class="dish-overlay"></div>
+          <div class="dish-label">قراصة</div>
+        </div>
+        <div class="dish-card">
+          <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/76179167d534.jpg" alt="فول">
+          <div class="dish-overlay"></div>
+          <div class="dish-label">فول مدمس</div>
+        </div>
+        <div class="dish-card">
+          <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/4fdcfc5dd74b.jpg" alt="سمك مشوي">
+          <div class="dish-overlay"></div>
+          <div class="dish-label">سمك مشوي</div>
+        </div>
+        <div class="dish-card">
+          <img src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c977708754c7.jpg" alt="عصائر">
+          <div class="dish-overlay"></div>
+          <div class="dish-label">عصائر طازجة</div>
+        </div>
+      </div>
+
+      <!-- قسم التواصل: هواتف + QR + واتساب -->
+      <div class="contact-section">
+
+        <!-- يسار: هواتف وعنوان وواتساب -->
+        <div class="contact-left">
+          <div class="phones-box">
+            <div class="contact-title">
+              <svg viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
+              للطلبات والتوصيل
+            </div>
+            <div class="phone-row">
+              0100012345<span class="phone-separator">—</span>0129826066
+            </div>
+          </div>
+
+          <div class="address-box">
+            <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+            <div class="address-text">السودان - الخرطوم - الكلاكلة اللفة</div>
+          </div>
+
+          <div class="whatsapp-row">
+            <svg viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+            <span class="whatsapp-label">واتساب:</span>
+            <span class="whatsapp-text">0100012345</span>
           </div>
         </div>
-      </div>
-      <div>
-        <div class="address-box">
-          <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
-          <div class="address-text">
-            السودان - الخرطوم<br>الكلاكلة اللفة
+
+        <!-- يمين: QR Code -->
+        <div class="qr-section">
+          <div class="qr-image">
+            <img src="data:image/png;base64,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" alt="QR Code">
           </div>
+          <div class="qr-label">امسح للمنيو</div>
+          <div class="qr-sublabel">الإلكتروني</div>
         </div>
-        <div class="closing-tag">نسعد بخدمتكم بأطيب الأكلات</div>
+
       </div>
+
     </div>
-    
+
   </div>
-  
+
   <!-- الشريط السفلي - التخصصات -->
   <div class="specialties-bar">
     <div class="specialties-label">
@@ -505,22 +572,22 @@
       تخصصاتنا
     </div>
     <div class="specialties-list">
-      <span class="specialty-item">مشويات</span>
+      <span>مشويات</span>
       <span class="diamond">◆</span>
-      <span class="specialty-item">أطباق رئيسية</span>
+      <span>قراصة</span>
       <span class="diamond">◆</span>
-      <span class="specialty-item">فطور</span>
+      <span>فول</span>
       <span class="diamond">◆</span>
-      <span class="specialty-item">حساء</span>
+      <span>سمك مشوي</span>
       <span class="diamond">◆</span>
-      <span class="specialty-item">حلويات</span>
+      <span>عصائر</span>
       <span class="diamond">◆</span>
-      <span class="specialty-item">مشروبات</span>
+      <span>حلويات</span>
       <span class="diamond">◆</span>
-      <span class="specialty-item">خبز</span>
+      <span>خبز</span>
     </div>
   </div>
-  
+
 </div>
 </body>
 </html>
