@@ -1,0 +1,899 @@
+     1→     1→'use client'
+     2→     2→import { apiFetch } from '@/lib/api-client'
+     3→     3→
+     4→     4→import { useEffect, useState, useCallback } from 'react'
+     5→     5→import {
+     6→     6→  Plus, Loader2, Clock, Wallet, Receipt, TrendingUp,
+     7→     7→  CheckCircle2, AlertCircle, Play, Square, ChevronLeft,
+     8→     8→  CalendarClock, Coins, FileText, User,
+     9→     9→} from 'lucide-react'
+    10→    10→import {
+    11→    11→  Card, CardContent, CardHeader, CardTitle, CardDescription,
+    12→    12→} from '@/components/ui/card'
+    13→    13→import { Button } from '@/components/ui/button'
+    14→    14→import { Input } from '@/components/ui/input'
+    15→    15→import { Label } from '@/components/ui/label'
+    16→    16→import { Textarea } from '@/components/ui/textarea'
+    17→    17→import { Badge } from '@/components/ui/badge'
+    18→    18→import {
+    19→    19→  Dialog, DialogContent, DialogDescription, DialogFooter,
+    20→    20→  DialogHeader, DialogTitle,
+    21→    21→} from '@/components/ui/dialog'
+    22→    22→import {
+    23→    23→  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+    24→    24→} from '@/components/ui/table'
+    25→    25→import { ScrollArea } from '@/components/ui/scroll-area'
+    26→    26→import { toast } from 'sonner'
+    27→    27→import { formatCurrency, formatDateTime, formatTime } from '@/lib/format'
+    28→    28→import type { AppUser } from './app'
+    29→    29→
+    30→    30→type ShiftUser = {
+    31→    31→  id: string
+    32→    32→  name: string
+    33→    33→  username: string
+    34→    34→}
+    35→    35→
+    36→    36→type Shift = {
+    37→    37→  id: string
+    38→    38→  shiftNumber: string
+    39→    39→  userId: string
+    40→    40→  user: ShiftUser
+    41→    41→  startTime: string
+    42→    42→  endTime: string | null
+    43→    43→  openingCash: number
+    44→    44→  closingCash: number | null
+    45→    45→  expectedCash: number | null
+    46→    46→  cashDifference: number | null
+    47→    47→  totalSales: number
+    48→    48→  totalInvoices: number
+    49→    49→  totalRefunds: number
+    50→    50→  totalDiscounts: number
+    51→    51→  totalExpenses: number
+    52→    52→  status: string // open, closed, reconciled
+    53→    53→  notes: string | null
+    54→    54→  closedAt: string | null
+    55→    55→}
+    56→    56→
+    57→    57→const statusMeta: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline'; className?: string }> = {
+    58→    58→  open: { label: 'مفتوحة', variant: 'default', className: 'bg-emerald-600 hover:bg-emerald-600 text-white' },
+    59→    59→  closed: { label: 'مغلقة', variant: 'secondary' },
+    60→    60→  reconciled: { label: 'مسواة', variant: 'outline' },
+    61→    61→}
+    62→    62→
+    63→    63→function durationLabel(start: string, end: string | null): string {
+    64→    64→  const s = new Date(start).getTime()
+    65→    65→  const e = end ? new Date(end).getTime() : Date.now()
+    66→    66→  const mins = Math.floor((e - s) / 60000)
+    67→    67→  const h = Math.floor(mins / 60)
+    68→    68→  const m = mins % 60
+    69→    69→  if (h > 0) return `${h} س ${m} د`
+    70→    70→  return `${m} د`
+    71→    71→}
+    72→    72→
+    73→    73→export default function Shifts({ user }: { user: AppUser }) {
+    74→    74→  const [currentShift, setCurrentShift] = useState<Shift | null>(null)
+    75→    75→  const [shifts, setShifts] = useState<Shift[]>([])
+    76→    76→  const [loading, setLoading] = useState(true)
+    77→    77→  const [openDialog, setOpenDialog] = useState(false)
+    78→    78→  const [closeDialog, setCloseDialog] = useState(false)
+    79→    79→  const [manualDialog, setManualDialog] = useState(false)
+    80→    80→  const [todaySales, setTodaySales] = useState(0)
+    81→    81→  const [todayInvoices, setTodayInvoices] = useState(0)
+    82→    82→  const [activeShiftsCount, setActiveShiftsCount] = useState(0)
+    83→    83→  const [refreshTick, setRefreshTick] = useState(0)
+    84→    84→
+    85→    85→  const fetchData = useCallback(async () => {
+    86→    86→    setLoading(true)
+    87→    87→    try {
+    88→    88→      const [currentRes, listRes] = await Promise.all([
+    89→    89→        apiFetch('/api/shifts?current=true'),
+    90→    90→        apiFetch('/api/shifts'),
+    91→    91→      ])
+    92→    92→      const currentJson = await currentRes.json()
+    93→    93→      const listJson = await listRes.json()
+    94→    94→      setCurrentShift(currentJson.shift || null)
+    95→    95→      const list = (listJson.shifts || []) as Shift[]
+    96→    96→      setShifts(list.slice(0, 10))
+    97→    97→
+    98→    98→      // إحصائيات اليوم
+    99→    99→      const todayStart = new Date()
+   100→   100→      todayStart.setHours(0, 0, 0, 0)
+   101→   101→      const todayShifts = list.filter(s => new Date(s.startTime) >= todayStart)
+   102→   102→      setTodaySales(todayShifts.reduce((sum, s) => sum + (s.totalSales || 0), 0))
+   103→   103→      setTodayInvoices(todayShifts.reduce((sum, s) => sum + (s.totalInvoices || 0), 0))
+   104→   104→      setActiveShiftsCount(list.filter(s => s.status === 'open').length)
+   105→   105→    } catch {
+   106→   106→      toast.error('تعذر جلب بيانات الورديات')
+   107→   107→    } finally {
+   108→   108→      setLoading(false)
+   109→   109→    }
+   110→   110→  }, [])
+   111→   111→
+   112→   112→  useEffect(() => { fetchData() }, [fetchData])
+   113→   113→
+   114→   114→  // تحديث مدة الوردية المفتوحة كل دقيقة
+   115→   115→  useEffect(() => {
+   116→   116→    const t = setInterval(() => setRefreshTick(x => x + 1), 60000)
+   117→   117→    return () => clearInterval(t)
+   118→   118→  }, [])
+   119→   119→
+   120→   120→  // refreshTick يُستخدم لإجبار إعادة الرسم وتحديث مدة الوردية
+   121→   121→  void refreshTick
+   122→   122→
+   123→   123→  return (
+   124→   124→    <div className="space-y-6 animate-slide-up">
+   125→   125→      <div className="flex flex-wrap items-center justify-between gap-3">
+   126→   126→        <div>
+   127→   127→          <h2 className="text-2xl font-bold tracking-tight">الورديات</h2>
+   128→   128→          <p className="text-muted-foreground text-sm">
+   129→   129→            إدارة ورديات الكاشير - فتح وإقفال الورديات ومتابعة النقدية
+   130→   130→          </p>
+   131→   131→        </div>
+   132→   132→        {currentShift ? (
+   133→   133→          <Button
+   134→   134→            size="lg"
+   135→   135→            variant="destructive"
+   136→   136→            onClick={() => setCloseDialog(true)}
+   137→   137→          >
+   138→   138→            <Square className="ml-2 h-5 w-5" /> إقفال الوردية
+   139→   139→          </Button>
+   140→   140→        ) : (
+   141→   141→          <Button size="lg" onClick={() => setOpenDialog(true)}>
+   142→   142→            <Play className="ml-2 h-5 w-5" /> فتح وردية جديدة
+   143→   143→          </Button>
+   144→   144→        )}
+   145→   145→
+   146→   146→        {/* زر تسجيل وردية يدوياً - للمدير فقط */}
+   147→   147→        {(user.role === 'admin' || user.role === 'manager') && (
+   148→   148→          <Button
+   149→   149→            size="lg"
+   150→   150→            variant="outline"
+   151→   151→            onClick={() => setManualDialog(true)}
+   152→   152→          >
+   153→   153→            <Clock className="ml-2 h-5 w-5" /> تسجيل وردية يدوياً
+   154→   154→          </Button>
+   155→   155→        )}
+   156→   156→      </div>
+   157→   157→
+   158→   158→      {/* بطاقات الإحصائيات السريعة */}
+   159→   159→      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+   160→   160→        <Card>
+   161→   161→          <CardContent className="p-4">
+   162→   162→            <div className="flex items-center justify-between mb-1">
+   163→   163→              <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+   164→   164→                <TrendingUp className="h-5 w-5" />
+   165→   165→              </div>
+   166→   166→            </div>
+   167→   167→            <p className="text-xs text-muted-foreground">مبيعات اليوم</p>
+   168→   168→            <p className="text-lg font-bold">{formatCurrency(todaySales)}</p>
+   169→   169→          </CardContent>
+   170→   170→        </Card>
+   171→   171→        <Card>
+   172→   172→          <CardContent className="p-4">
+   173→   173→            <div className="flex items-center justify-between mb-1">
+   174→   174→              <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+   175→   175→                <Play className="h-5 w-5" />
+   176→   176→              </div>
+   177→   177→            </div>
+   178→   178→            <p className="text-xs text-muted-foreground">ورديات نشطة</p>
+   179→   179→            <p className="text-lg font-bold">{activeShiftsCount}</p>
+   180→   180→          </CardContent>
+   181→   181→        </Card>
+   182→   182→        <Card>
+   183→   183→          <CardContent className="p-4">
+   184→   184→            <div className="flex items-center justify-between mb-1">
+   185→   185→              <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center">
+   186→   186→                <Receipt className="h-5 w-5" />
+   187→   187→              </div>
+   188→   188→            </div>
+   189→   189→            <p className="text-xs text-muted-foreground">فواتير اليوم</p>
+   190→   190→            <p className="text-lg font-bold">{todayInvoices}</p>
+   191→   191→          </CardContent>
+   192→   192→        </Card>
+   193→   193→        <Card>
+   194→   194→          <CardContent className="p-4">
+   195→   195→            <div className="flex items-center justify-between mb-1">
+   196→   196→              <div className="w-9 h-9 rounded-lg bg-purple-500/10 text-purple-600 flex items-center justify-center">
+   197→   197→                <Clock className="h-5 w-5" />
+   198→   198→              </div>
+   199→   199→            </div>
+   200→   200→            <p className="text-xs text-muted-foreground">حالتك الحالية</p>
+   201→   201→            <p className="text-lg font-bold">
+   202→   202→              {currentShift ? 'وردية مفتوحة' : 'لا وردية'}
+   203→   203→            </p>
+   204→   204→          </CardContent>
+   205→   205→        </Card>
+   206→   206→      </div>
+   207→   207→
+   208→   208→      {/* بطاقة الوردية الحالية */}
+   209→   209→      {currentShift && (
+   210→   210→        <Card className="border-emerald-500/40 bg-emerald-500/5">
+   211→   211→          <CardHeader>
+   212→   212→            <div className="flex flex-wrap items-center justify-between gap-3">
+   213→   213→              <div className="flex items-center gap-3">
+   214→   214→                <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+   215→   215→                  <Clock className="h-6 w-6" />
+   216→   216→                </div>
+   217→   217→                <div>
+   218→   218→                  <CardTitle className="text-lg flex items-center gap-2">
+   219→   219→                    الوردية الحالية
+   220→   220→                    <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white">
+   221→   221→                      <span className="relative flex h-2 w-2 ml-1.5">
+   222→   222→                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+   223→   223→                        <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+   224→   224→                      </span>
+   225→   225→                      مفتوحة
+   226→   226→                    </Badge>
+   227→   227→                  </CardTitle>
+   228→   228→                  <CardDescription className="font-mono">
+   229→   229→                    {currentShift.shiftNumber}
+   230→   230→                  </CardDescription>
+   231→   231→                </div>
+   232→   232→              </div>
+   233→   233→              <Button variant="destructive" onClick={() => setCloseDialog(true)}>
+   234→   234→                <Square className="ml-2 h-4 w-4" /> إقفال الوردية
+   235→   235→              </Button>
+   236→   236→            </div>
+   237→   237→          </CardHeader>
+   238→   238→          <CardContent>
+   239→   239→            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+   240→   240→              <div>
+   241→   241→                <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
+   242→   242→                  <User className="h-3 w-3" /> المستخدم
+   243→   243→                </p>
+   244→   244→                <p className="font-semibold text-sm">{currentShift.user.name}</p>
+   245→   245→              </div>
+   246→   246→              <div>
+   247→   247→                <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
+   248→   248→                  <CalendarClock className="h-3 w-3" /> وقت البداية
+   249→   249→                </p>
+   250→   250→                <p className="font-semibold text-sm">{formatDateTime(currentShift.startTime)}</p>
+   251→   251→              </div>
+   252→   252→              <div>
+   253→   253→                <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
+   254→   254→                  <Clock className="h-3 w-3" /> المدة
+   255→   255→                </p>
+   256→   256→                <p className="font-semibold text-sm">{durationLabel(currentShift.startTime, null)}</p>
+   257→   257→              </div>
+   258→   258→              <div>
+   259→   259→                <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
+   260→   260→                  <Coins className="h-3 w-3" /> النقدية الافتتاحية
+   261→   261→                </p>
+   262→   262→                <p className="font-bold text-primary text-sm">{formatCurrency(currentShift.openingCash)}</p>
+   263→   263→              </div>
+   264→   264→            </div>
+   265→   265→          </CardContent>
+   266→   266→        </Card>
+   267→   267→      )}
+   268→   268→
+   269→   269→      {/* جدول آخر الورديات */}
+   270→   270→      <Card>
+   271→   271→        <CardHeader>
+   272→   272→          <CardTitle className="text-lg flex items-center gap-2">
+   273→   273→            <FileText className="h-5 w-5 text-primary" />
+   274→   274→            آخر 10 ورديات
+   275→   275→          </CardTitle>
+   276→   276→          <CardDescription>
+   277→   277→            {user.role === 'admin' || user.role === 'manager'
+   278→   278→              ? 'عرض كل ورديات المستخدمين'
+   279→   279→              : 'عرض وردياتك السابقة'}
+   280→   280→          </CardDescription>
+   281→   281→        </CardHeader>
+   282→   282→        <CardContent className="p-0">
+   283→   283→          {loading ? (
+   284→   284→            <div className="flex justify-center py-12">
+   285→   285→              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+   286→   286→            </div>
+   287→   287→          ) : shifts.length === 0 ? (
+   288→   288→            <div className="py-12 text-center">
+   289→   289→              <Clock className="h-12 w-12 mx-auto mb-3 text-muted-foreground" />
+   290→   290→              <p className="text-muted-foreground mb-4">لا توجد ورديات مسجلة بعد</p>
+   291→   291→              {!currentShift && (
+   292→   292→                <Button onClick={() => setOpenDialog(true)}>
+   293→   293→                  <Play className="ml-2 h-4 w-4" /> ابدأ أول وردية
+   294→   294→                </Button>
+   295→   295→              )}
+   296→   296→            </div>
+   297→   297→          ) : (
+   298→   298→            <ScrollArea className="max-h-[600px]">
+   299→   299→              <Table>
+   300→   300→                <TableHeader>
+   301→   301→                  <TableRow>
+   302→   302→                    <TableHead className="text-right">رقم الوردية</TableHead>
+   303→   303→                    {(user.role === 'admin' || user.role === 'manager') && (
+   304→   304→                      <TableHead className="text-right hidden md:table-cell">المستخدم</TableHead>
+   305→   305→                    )}
+   306→   306→                    <TableHead className="text-right hidden sm:table-cell">البداية</TableHead>
+   307→   307→                    <TableHead className="text-right hidden lg:table-cell">النهاية</TableHead>
+   308→   308→                    <TableHead className="text-right">افتتاحية</TableHead>
+   309→   309→                    <TableHead className="text-right hidden md:table-cell">ختامية</TableHead>
+   310→   310→                    <TableHead className="text-right hidden sm:table-cell">المبيعات</TableHead>
+   311→   311→                    <TableHead className="text-center hidden md:table-cell">الفواتير</TableHead>
+   312→   312→                    <TableHead className="text-center">الفرق</TableHead>
+   313→   313→                    <TableHead className="text-center">الحالة</TableHead>
+   314→   314→                  </TableRow>
+   315→   315→                </TableHeader>
+   316→   316→                <TableBody>
+   317→   317→                  {shifts.map(shift => {
+   318→   318→                    const diff = shift.cashDifference
+   319→   319→                    const diffZero = diff !== null && Math.abs(diff) < 0.01
+   320→   320→                    const diffNonZero = diff !== null && Math.abs(diff) >= 0.01
+   321→   321→                    const meta = statusMeta[shift.status] || statusMeta.closed
+   322→   322→                    return (
+   323→   323→                      <TableRow key={shift.id}>
+   324→   324→                        <TableCell className="font-mono text-xs font-semibold">
+   325→   325→                          {shift.shiftNumber}
+   326→   326→                        </TableCell>
+   327→   327→                        {(user.role === 'admin' || user.role === 'manager') && (
+   328→   328→                          <TableCell className="hidden md:table-cell text-sm">
+   329→   329→                            {shift.user.name}
+   330→   330→                          </TableCell>
+   331→   331→                        )}
+   332→   332→                        <TableCell className="hidden sm:table-cell text-sm text-muted-foreground">
+   333→   333→                          {formatDateTime(shift.startTime)}
+   334→   334→                        </TableCell>
+   335→   335→                        <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">
+   336→   336→                          {shift.endTime ? formatTime(shift.endTime) : '—'}
+   337→   337→                        </TableCell>
+   338→   338→                        <TableCell className="text-sm font-medium">
+   339→   339→                          {formatCurrency(shift.openingCash)}
+   340→   340→                        </TableCell>
+   341→   341→                        <TableCell className="hidden md:table-cell text-sm">
+   342→   342→                          {shift.closingCash !== null ? formatCurrency(shift.closingCash) : '—'}
+   343→   343→                        </TableCell>
+   344→   344→                        <TableCell className="hidden sm:table-cell text-sm font-semibold text-emerald-600">
+   345→   345→                          {formatCurrency(shift.totalSales)}
+   346→   346→                        </TableCell>
+   347→   347→                        <TableCell className="hidden md:table-cell text-center text-sm">
+   348→   348→                          {shift.totalInvoices}
+   349→   349→                        </TableCell>
+   350→   350→                        <TableCell className="text-center">
+   351→   351→                          {shift.status === 'open' ? (
+   352→   352→                            <span className="text-muted-foreground text-sm">—</span>
+   353→   353→                          ) : diff === null ? (
+   354→   354→                            <span className="text-muted-foreground text-sm">—</span>
+   355→   355→                          ) : diffZero ? (
+   356→   356→                            <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white gap-1">
+   357→   357→                              <CheckCircle2 className="h-3 w-3" /> 0
+   358→   358→                            </Badge>
+   359→   359→                          ) : (
+   360→   360→                            <Badge variant="destructive" className="gap-1">
+   361→   361→                              <AlertCircle className="h-3 w-3" />
+   362→   362→                              {diff > 0 ? '+' : ''}{formatCurrency(diff)}
+   363→   363→                            </Badge>
+   364→   364→                          )}
+   365→   365→                        </TableCell>
+   366→   366→                        <TableCell className="text-center">
+   367→   367→                          <Badge variant={meta.variant} className={meta.className}>
+   368→   368→                            {meta.label}
+   369→   369→                          </Badge>
+   370→   370→                        </TableCell>
+   371→   371→                      </TableRow>
+   372→   372→                    )
+   373→   373→                  })}
+   374→   374→                </TableBody>
+   375→   375→              </Table>
+   376→   376→            </ScrollArea>
+   377→   377→          )}
+   378→   378→        </CardContent>
+   379→   379→      </Card>
+   380→   380→
+   381→   381→      <OpenShiftDialog
+   382→   382→        open={openDialog}
+   383→   383→        onOpenChange={setOpenDialog}
+   384→   384→        onSuccess={fetchData}
+   385→   385→      />
+   386→   386→
+   387→   387→      {currentShift && (
+   388→   388→        <CloseShiftDialog
+   389→   389→          open={closeDialog}
+   390→   390→          onOpenChange={setCloseDialog}
+   391→   391→          shift={currentShift}
+   392→   392→          onSuccess={fetchData}
+   393→   393→        />
+   394→   394→      )}
+   395→   395→
+   396→   396→      <ManualShiftDialog
+   397→   397→        open={manualDialog}
+   398→   398→        onOpenChange={setManualDialog}
+   399→   399→        onSuccess={fetchData}
+   400→   400→      />
+   401→   401→    </div>
+   402→   402→  )
+   403→   403→}
+   404→   404→
+   405→   405→function OpenShiftDialog({
+   406→   406→  open, onOpenChange, onSuccess,
+   407→   407→}: {
+   408→   408→  open: boolean
+   409→   409→  onOpenChange: (v: boolean) => void
+   410→   410→  onSuccess: () => void
+   411→   411→}) {
+   412→   412→  const [openingCash, setOpeningCash] = useState('')
+   413→   413→  const [notes, setNotes] = useState('')
+   414→   414→  const [saving, setSaving] = useState(false)
+   415→   415→
+   416→   416→  useEffect(() => {
+   417→   417→    if (open) {
+   418→   418→      setOpeningCash('')
+   419→   419→      setNotes('')
+   420→   420→    }
+   421→   421→  }, [open])
+   422→   422→
+   423→   423→  const handleSubmit = async (e: React.FormEvent) => {
+   424→   424→    e.preventDefault()
+   425→   425→    const cash = parseFloat(openingCash)
+   426→   426→    if (isNaN(cash) || cash < 0) {
+   427→   427→      toast.error('أدخل قيمة نقدية صحيحة')
+   428→   428→      return
+   429→   429→    }
+   430→   430→    setSaving(true)
+   431→   431→    try {
+   432→   432→      const res = await apiFetch('/api/shifts', {
+   433→   433→        method: 'POST',
+   434→   434→        headers: { 'Content-Type': 'application/json' },
+   435→   435→        body: JSON.stringify({
+   436→   436→          openingCash: cash,
+   437→   437→          notes: notes.trim() || undefined,
+   438→   438→        }),
+   439→   439→      })
+   440→   440→      const json = await res.json()
+   441→   441→      if (!res.ok) {
+   442→   442→        toast.error(json.error || 'فشل في فتح الوردية')
+   443→   443→        return
+   444→   444→      }
+   445→   445→      toast.success('تم فتح الوردية بنجاح')
+   446→   446→      onOpenChange(false)
+   447→   447→      onSuccess()
+   448→   448→    } catch {
+   449→   449→      toast.error('فشل في فتح الوردية')
+   450→   450→    } finally {
+   451→   451→      setSaving(false)
+   452→   452→    }
+   453→   453→  }
+   454→   454→
+   455→   455→  return (
+   456→   456→    <Dialog open={open} onOpenChange={onOpenChange}>
+   457→   457→      <DialogContent className="max-w-md">
+   458→   458→        <DialogHeader>
+   459→   459→          <DialogTitle className="flex items-center gap-2">
+   460→   460→            <Play className="h-5 w-5 text-emerald-600" />
+   461→   461→            فتح وردية جديدة
+   462→   462→          </DialogTitle>
+   463→   463→          <DialogDescription>
+   464→   464→            أدخل النقدية الافتتاحية الموجودة في الصندوق
+   465→   465→          </DialogDescription>
+   466→   466→        </DialogHeader>
+   467→   467→        <form onSubmit={handleSubmit} className="space-y-4">
+   468→   468→          <div className="space-y-2">
+   469→   469→            <Label htmlFor="openingCash">النقدية الافتتاحية (ج.س) *</Label>
+   470→   470→            <div className="relative">
+   471→   471→              <Wallet className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+   472→   472→              <Input
+   473→   473→                id="openingCash"
+   474→   474→                type="number"
+   475→   475→                step="0.01"
+   476→   476→                min="0"
+   477→   477→                value={openingCash}
+   478→   478→                onChange={(e) => setOpeningCash(e.target.value)}
+   479→   479→                placeholder="0.00"
+   480→   480→                className="pr-9 text-lg font-semibold"
+   481→   481→                required
+   482→   482→                autoFocus
+   483→   483→              />
+   484→   484→            </div>
+   485→   485→            <p className="text-xs text-muted-foreground">
+   486→   486→              هذا المبلغ سيكون أساس حساب النقدية المتوقعة عند الإقفال
+   487→   487→            </p>
+   488→   488→          </div>
+   489→   489→          <div className="space-y-2">
+   490→   490→            <Label htmlFor="notes">ملاحظات (اختياري)</Label>
+   491→   491→            <Textarea
+   492→   492→              id="notes"
+   493→   493→              value={notes}
+   494→   494→              onChange={(e) => setNotes(e.target.value)}
+   495→   495→              placeholder="مثال: وردية الصباح..."
+   496→   496→              rows={2}
+   497→   497→            />
+   498→   498→          </div>
+   499→   499→          <DialogFooter>
+   500→   500→            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+   501→   501→              إلغاء
+   502→   502→            </Button>
+   503→   503→            <Button type="submit" disabled={saving} className="bg-emerald-600 hover:bg-emerald-700">
+   504→   504→              {saving && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
+   505→   505→              <Play className="ml-2 h-4 w-4" />
+   506→   506→              فتح الوردية
+   507→   507→            </Button>
+   508→   508→          </DialogFooter>
+   509→   509→        </form>
+   510→   510→      </DialogContent>
+   511→   511→    </Dialog>
+   512→   512→  )
+   513→   513→}
+   514→   514→
+   515→   515→function CloseShiftDialog({
+   516→   516→  open, onOpenChange, shift, onSuccess,
+   517→   517→}: {
+   518→   518→  open: boolean
+   519→   519→  onOpenChange: (v: boolean) => void
+   520→   520→  shift: Shift
+   521→   521→  onSuccess: () => void
+   522→   522→}) {
+   523→   523→  const [closingCash, setClosingCash] = useState('')
+   524→   524→  const [notes, setNotes] = useState('')
+   525→   525→  const [saving, setSaving] = useState(false)
+   526→   526→  const [preview, setPreview] = useState<{
+   527→   527→    expectedCash: number
+   528→   528→    difference: number
+   529→   529→  } | null>(null)
+   530→   530→
+   531→   531→  useEffect(() => {
+   532→   532→    if (open) {
+   533→   533→      setClosingCash('')
+   534→   534→      setNotes('')
+   535→   535→      setPreview(null)
+   536→   536→    }
+   537→   537→  }, [open])
+   538→   538→
+   539→   539→  // معاينة الفرق عند إدخال النقدية الفعلية
+   540→   540→  useEffect(() => {
+   541→   541→    const actual = parseFloat(closingCash)
+   542→   542→    if (!isNaN(actual) && shift.expectedCash !== null && shift.expectedCash !== undefined) {
+   543→   543→      setPreview({
+   544→   544→        expectedCash: shift.expectedCash,
+   545→   545→        difference: actual - shift.expectedCash,
+   546→   546→      })
+   547→   547→    } else if (!isNaN(actual)) {
+   548→   548→      // الوردية المفتوحة لا تحتوي على expectedCash بعد - نحسبه من المبيعات المتاحة
+   549→   549→      const expected = shift.openingCash + (shift.totalSales || 0) - (shift.totalExpenses || 0)
+   550→   550→      setPreview({
+   551→   551→        expectedCash: expected,
+   552→   552→        difference: actual - expected,
+   553→   553→      })
+   554→   554→    } else {
+   555→   555→      setPreview(null)
+   556→   556→    }
+   557→   557→  }, [closingCash, shift])
+   558→   558→
+   559→   559→  const handleSubmit = async (e: React.FormEvent) => {
+   560→   560→    e.preventDefault()
+   561→   561→    const cash = parseFloat(closingCash)
+   562→   562→    if (isNaN(cash) || cash < 0) {
+   563→   563→      toast.error('أدخل قيمة نقدية صحيحة')
+   564→   564→      return
+   565→   565→    }
+   566→   566→    setSaving(true)
+   567→   567→    try {
+   568→   568→      const res = await apiFetch('/api/shifts', {
+   569→   569→        method: 'PATCH',
+   570→   570→        headers: { 'Content-Type': 'application/json' },
+   571→   571→        body: JSON.stringify({
+   572→   572→          shiftId: shift.id,
+   573→   573→          closingCash: cash,
+   574→   574→          notes: notes.trim() || undefined,
+   575→   575→        }),
+   576→   576→      })
+   577→   577→      const json = await res.json()
+   578→   578→      if (!res.ok) {
+   579→   579→        toast.error(json.error || 'فشل في إقفال الوردية')
+   580→   580→        return
+   581→   581→      }
+   582→   582→      const diff = json.summary?.cashDifference ?? 0
+   583→   583→      if (Math.abs(diff) < 0.01) {
+   584→   584→        toast.success('تم إقفال الوردية - النقدية مطابقة')
+   585→   585→      } else {
+   586→   586→        toast.warning(`تم الإقفال - الفرق: ${diff > 0 ? '+' : ''}${formatCurrency(diff)}`)
+   587→   587→      }
+   588→   588→      onOpenChange(false)
+   589→   589→      onSuccess()
+   590→   590→    } catch {
+   591→   591→      toast.error('فشل في إقفال الوردية')
+   592→   592→    } finally {
+   593→   593→      setSaving(false)
+   594→   594→    }
+   595→   595→  }
+   596→   596→
+   597→   597→  return (
+   598→   598→    <Dialog open={open} onOpenChange={onOpenChange}>
+   599→   599→      <DialogContent className="max-w-lg">
+   600→   600→        <DialogHeader>
+   601→   601→          <DialogTitle className="flex items-center gap-2">
+   602→   602→            <Square className="h-5 w-5 text-destructive" />
+   603→   603→            إقفال الوردية {shift.shiftNumber}
+   604→   604→          </DialogTitle>
+   605→   605→          <DialogDescription>
+   606→   606→            أدخل النقدية الفعلية الموجودة في الصندوق لإقفال الوردية
+   607→   607→          </DialogDescription>
+   608→   608→        </DialogHeader>
+   609→   609→        <form onSubmit={handleSubmit} className="space-y-4">
+   610→   610→          {/* ملخص الوردية */}
+   611→   611→          <div className="rounded-lg border bg-muted/30 p-4 space-y-2">
+   612→   612→            <p className="text-sm font-semibold mb-2 flex items-center gap-2">
+   613→   613→              <FileText className="h-4 w-4" /> ملخص الوردية
+   614→   614→            </p>
+   615→   615→            <div className="grid grid-cols-2 gap-3 text-sm">
+   616→   616→              <div className="flex justify-between">
+   617→   617→                <span className="text-muted-foreground">افتتاحية:</span>
+   618→   618→                <span className="font-medium">{formatCurrency(shift.openingCash)}</span>
+   619→   619→              </div>
+   620→   620→              <div className="flex justify-between">
+   621→   621→                <span className="text-muted-foreground">المبيعات:</span>
+   622→   622→                <span className="font-medium text-emerald-600">{formatCurrency(shift.totalSales)}</span>
+   623→   623→              </div>
+   624→   624→              <div className="flex justify-between">
+   625→   625→                <span className="text-muted-foreground">الفواتير:</span>
+   626→   626→                <span className="font-medium">{shift.totalInvoices}</span>
+   627→   627→              </div>
+   628→   628→              <div className="flex justify-between">
+   629→   629→                <span className="text-muted-foreground">المصروفات:</span>
+   630→   630→                <span className="font-medium text-destructive">{formatCurrency(shift.totalExpenses)}</span>
+   631→   631→              </div>
+   632→   632→              <div className="flex justify-between">
+   633→   633→                <span className="text-muted-foreground">الخصومات:</span>
+   634→   634→                <span className="font-medium">{formatCurrency(shift.totalDiscounts)}</span>
+   635→   635→              </div>
+   636→   636→              <div className="flex justify-between">
+   637→   637→                <span className="text-muted-foreground">المتوقع:</span>
+   638→   638→                <span className="font-bold text-primary">
+   639→   639→                  {formatCurrency(
+   640→   640→                    shift.expectedCash !== null && shift.expectedCash !== undefined
+   641→   641→                      ? shift.expectedCash
+   642→   642→                      : shift.openingCash + (shift.totalSales || 0) - (shift.totalExpenses || 0)
+   643→   643→                  )}
+   644→   644→                </span>
+   645→   645→              </div>
+   646→   646→            </div>
+   647→   647→          </div>
+   648→   648→
+   649→   649→          <div className="space-y-2">
+   650→   650→            <Label htmlFor="closingCash">النقدية الفعلية (ج.س) *</Label>
+   651→   651→            <div className="relative">
+   652→   652→              <Wallet className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+   653→   653→              <Input
+   654→   654→                id="closingCash"
+   655→   655→                type="number"
+   656→   656→                step="0.01"
+   657→   657→                min="0"
+   658→   658→                value={closingCash}
+   659→   659→                onChange={(e) => setClosingCash(e.target.value)}
+   660→   660→                placeholder="0.00"
+   661→   661→                className="pr-9 text-lg font-semibold"
+   662→   662→                required
+   663→   663→                autoFocus
+   664→   664→              />
+   665→   665→            </div>
+   666→   666→          </div>
+   667→   667→
+   668→   668→          {/* معاينة الفرق */}
+   669→   669→          {preview && (
+   670→   670→            <div
+   671→   671→              className={`rounded-lg p-3 flex items-center justify-between ${
+   672→   672→                Math.abs(preview.difference) < 0.01
+   673→   673→                  ? 'bg-emerald-500/10 border border-emerald-500/30'
+   674→   674→                  : 'bg-red-500/10 border border-red-500/30'
+   675→   675→              }`}
+   676→   676→            >
+   677→   677→              <div className="flex items-center gap-2">
+   678→   678→                {Math.abs(preview.difference) < 0.01 ? (
+   679→   679→                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+   680→   680→                ) : (
+   681→   681→                  <AlertCircle className="h-5 w-5 text-destructive" />
+   682→   682→                )}
+   683→   683→                <span className="text-sm font-medium">الفرق المتوقع</span>
+   684→   684→              </div>
+   685→   685→              <span
+   686→   686→                className={`text-lg font-bold ${
+   687→   687→                  Math.abs(preview.difference) < 0.01 ? 'text-emerald-600' : 'text-destructive'
+   688→   688→                }`}
+   689→   689→              >
+   690→   690→                {preview.difference > 0 ? '+' : ''}
+   691→   691→                {formatCurrency(preview.difference)}
+   692→   692→              </span>
+   693→   693→            </div>
+   694→   694→          )}
+   695→   695→
+   696→   696→          <div className="space-y-2">
+   697→   697→            <Label htmlFor="closeNotes">ملاحظات الإقفال (اختياري)</Label>
+   698→   698→            <Textarea
+   699→   699→              id="closeNotes"
+   700→   700→              value={notes}
+   701→   701→              onChange={(e) => setNotes(e.target.value)}
+   702→   702→              placeholder="مثال: كان هناك عجز بسيط..."
+   703→   703→              rows={2}
+   704→   704→            />
+   705→   705→          </div>
+   706→   706→
+   707→   707→          <DialogFooter>
+   708→   708→            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+   709→   709→              إلغاء
+   710→   710→            </Button>
+   711→   711→            <Button type="submit" variant="destructive" disabled={saving}>
+   712→   712→              {saving && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
+   713→   713→              <Square className="ml-2 h-4 w-4" />
+   714→   714→              تأكيد الإقفال
+   715→   715→            </Button>
+   716→   716→          </DialogFooter>
+   717→   717→        </form>
+   718→   718→      </DialogContent>
+   719→   719→    </Dialog>
+   720→   720→  )
+   721→   721→}
+   722→   722→
+   723→   723→// ============ Dialog تسجيل وردية يدوياً ============
+   724→   724→function ManualShiftDialog({
+   725→   725→  open, onOpenChange, onSuccess,
+   726→   726→}: {
+   727→   727→  open: boolean
+   728→   728→  onOpenChange: (v: boolean) => void
+   729→   729→  onSuccess: () => void
+   730→   730→}) {
+   731→   731→  const [users, setUsers] = useState<AppUser[]>([])
+   732→   732→  const [userId, setUserId] = useState('')
+   733→   733→  const [startTime, setStartTime] = useState('')
+   734→   734→  const [endTime, setEndTime] = useState('')
+   735→   735→  const [openingCash, setOpeningCash] = useState('')
+   736→   736→  const [closingCash, setClosingCash] = useState('')
+   737→   737→  const [notes, setNotes] = useState('')
+   738→   738→  const [loading, setLoading] = useState(false)
+   739→   739→
+   740→   740→  useEffect(() => {
+   741→   741→    if (open) {
+   742→   742→      apiFetch('/api/users')
+   743→   743→        .then(r => r.json())
+   744→   744→        .then(json => {
+   745→   745→          setUsers(json.users || [])
+   746→   746→          if (json.users?.[0]) setUserId(json.users[0].id)
+   747→   747→        })
+   748→   748→        .catch(() => {})
+   749→   749→
+   750→   750→      const today = new Date()
+   751→   751→      const startToday = new Date(today)
+   752→   752→      startToday.setHours(8, 0, 0, 0)
+   753→   753→      const endToday = new Date(today)
+   754→   754→      endToday.setHours(16, 0, 0, 0)
+   755→   755→      setStartTime(startToday.toISOString().slice(0, 16))
+   756→   756→      setEndTime(endToday.toISOString().slice(0, 16))
+   757→   757→    }
+   758→   758→  }, [open])
+   759→   759→
+   760→   760→  const handleSubmit = async (e: React.FormEvent) => {
+   761→   761→    e.preventDefault()
+   762→   762→    if (!userId || !startTime || !endTime) {
+   763→   763→      toast.error('يرجى ملء جميع الحقول المطلوبة')
+   764→   764→      return
+   765→   765→    }
+   766→   766→    setLoading(true)
+   767→   767→    try {
+   768→   768→      const res = await apiFetch('/api/shifts/manual', {
+   769→   769→        method: 'POST',
+   770→   770→        headers: { 'Content-Type': 'application/json' },
+   771→   771→        body: JSON.stringify({
+   772→   772→          userId,
+   773→   773→          startTime: new Date(startTime).toISOString(),
+   774→   774→          endTime: new Date(endTime).toISOString(),
+   775→   775→          openingCash,
+   776→   776→          closingCash,
+   777→   777→          notes,
+   778→   778→        }),
+   779→   779→      })
+   780→   780→      const json = await res.json()
+   781→   781→      if (!res.ok) {
+   782→   782→        toast.error(json.error || 'فشل التسجيل')
+   783→   783→        return
+   784→   784→      }
+   785→   785→      toast.success(`تم تسجيل الوردية ${json.shift.shiftNumber} بنجاح`)
+   786→   786→      setOpeningCash('')
+   787→   787→      setClosingCash('')
+   788→   788→      setNotes('')
+   789→   789→      onOpenChange(false)
+   790→   790→      onSuccess()
+   791→   791→    } catch {
+   792→   792→      toast.error('خطأ في الاتصال')
+   793→   793→    } finally {
+   794→   794→      setLoading(false)
+   795→   795→    }
+   796→   796→  }
+   797→   797→
+   798→   798→  return (
+   799→   799→    <Dialog open={open} onOpenChange={onOpenChange}>
+   800→   800→      <DialogContent className="max-w-lg">
+   801→   801→        <DialogHeader>
+   802→   802→          <DialogTitle className="flex items-center gap-2">
+   803→   803→            <Clock className="h-5 w-5" />
+   804→   804→            تسجيل وردية يدوياً
+   805→   805→          </DialogTitle>
+   806→   806→          <DialogDescription>
+   807→   807→            للورديات السابقة التي لم تُسجل (نسيان فتح/إقفال الوردية)
+   808→   808→          </DialogDescription>
+   809→   809→        </DialogHeader>
+   810→   810→        <form onSubmit={handleSubmit} className="space-y-3">
+   811→   811→          <div>
+   812→   812→            <Label htmlFor="manual-user">المستخدم</Label>
+   813→   813→            <Select value={userId} onValueChange={setUserId}>
+   814→   814→              <SelectTrigger id="manual-user">
+   815→   815→                <SelectValue placeholder="اختر المستخدم" />
+   816→   816→              </SelectTrigger>
+   817→   817→              <SelectContent>
+   818→   818→                {users.map(u => (
+   819→   819→                  <SelectItem key={u.id} value={u.id}>
+   820→   820→                    {u.name} ({u.username}) - {u.role}
+   821→   821→                  </SelectItem>
+   822→   822→                ))}
+   823→   823→              </SelectContent>
+   824→   824→            </Select>
+   825→   825→          </div>
+   826→   826→
+   827→   827→          <div className="grid grid-cols-2 gap-3">
+   828→   828→            <div>
+   829→   829→              <Label htmlFor="manual-start">وقت البداية</Label>
+   830→   830→              <Input
+   831→   831→                id="manual-start"
+   832→   832→                type="datetime-local"
+   833→   833→                value={startTime}
+   834→   834→                onChange={(e) => setStartTime(e.target.value)}
+   835→   835→                required
+   836→   836→              />
+   837→   837→            </div>
+   838→   838→            <div>
+   839→   839→              <Label htmlFor="manual-end">وقت النهاية</Label>
+   840→   840→              <Input
+   841→   841→                id="manual-end"
+   842→   842→                type="datetime-local"
+   843→   843→                value={endTime}
+   844→   844→                onChange={(e) => setEndTime(e.target.value)}
+   845→   845→                required
+   846→   846→              />
+   847→   847→            </div>
+   848→   848→          </div>
+   849→   849→
+   850→   850→          <div className="grid grid-cols-2 gap-3">
+   851→   851→            <div>
+   852→   852→              <Label htmlFor="manual-open-cash">النقدية الافتتاحية (ج.س)</Label>
+   853→   853→              <Input
+   854→   854→                id="manual-open-cash"
+   855→   855→                type="number"
+   856→   856→                step="0.01"
+   857→   857→                value={openingCash}
+   858→   858→                onChange={(e) => setOpeningCash(e.target.value)}
+   859→   859→                placeholder="0"
+   860→   860→              />
+   861→   861→            </div>
+   862→   862→            <div>
+   863→   863→              <Label htmlFor="manual-close-cash">النقدية الختامية (ج.س)</Label>
+   864→   864→              <Input
+   865→   865→                id="manual-close-cash"
+   866→   866→                type="number"
+   867→   867→                step="0.01"
+   868→   868→                value={closingCash}
+   869→   869→                onChange={(e) => setClosingCash(e.target.value)}
+   870→   870→                placeholder="0"
+   871→   871→              />
+   872→   872→            </div>
+   873→   873→          </div>
+   874→   874→
+   875→   875→          <div>
+   876→   876→            <Label htmlFor="manual-notes">ملاحظات</Label>
+   877→   877→            <Input
+   878→   878→              id="manual-notes"
+   879→   879→              value={notes}
+   880→   880→              onChange={(e) => setNotes(e.target.value)}
+   881→   881→              placeholder="سبب التسجيل اليدوي..."
+   882→   882→            />
+   883→   883→          </div>
+   884→   884→
+   885→   885→          <DialogFooter>
+   886→   886→            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+   887→   887→              إلغاء
+   888→   888→            </Button>
+   889→   889→            <Button type="submit" disabled={loading}>
+   890→   890→              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+   891→   891→              حفظ الوردية
+   892→   892→            </Button>
+   893→   893→          </DialogFooter>
+   894→   894→        </form>
+   895→   895→      </DialogContent>
+   896→   896→    </Dialog>
+   897→   897→  )
+   898→   898→}
+   899→   899→

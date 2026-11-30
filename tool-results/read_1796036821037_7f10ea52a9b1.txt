@@ -1,0 +1,749 @@
+     1→'use client'
+     2→import { apiFetch } from '@/lib/api-client'
+     3→
+     4→import { useEffect, useState, useCallback } from 'react'
+     5→import {
+     6→  Plus, Loader2, Ticket, Percent, Coins, RefreshCw,
+     7→  Pencil, Trash2, Power, Copy, Check, AlertTriangle,
+     8→  CalendarClock, Users, TrendingUp, Ban,
+     9→} from 'lucide-react'
+    10→import {
+    11→  Card, CardContent, CardHeader, CardTitle, CardDescription,
+    12→} from '@/components/ui/card'
+    13→import { Button } from '@/components/ui/button'
+    14→import { Input } from '@/components/ui/input'
+    15→import { Label } from '@/components/ui/label'
+    16→import { Textarea } from '@/components/ui/textarea'
+    17→import { Badge } from '@/components/ui/badge'
+    18→import {
+    19→  Dialog, DialogContent, DialogDescription, DialogFooter,
+    20→  DialogHeader, DialogTitle,
+    21→} from '@/components/ui/dialog'
+    22→import {
+    23→  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+    24→} from '@/components/ui/table'
+    25→import {
+    26→  Tabs, TabsList, TabsTrigger,
+    27→} from '@/components/ui/tabs'
+    28→import {
+    29→  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+    30→  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+    31→} from '@/components/ui/alert-dialog'
+    32→import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+    33→import { ScrollArea } from '@/components/ui/scroll-area'
+    34→import { toast } from 'sonner'
+    35→import { formatCurrency, formatDate } from '@/lib/format'
+    36→import type { AppUser } from './app'
+    37→
+    38→type Coupon = {
+    39→  id: string
+    40→  code: string
+    41→  description: string | null
+    42→  discountType: string // percentage, fixed
+    43→  discountValue: number
+    44→  maxDiscount: number | null
+    45→  minOrder: number | null
+    46→  usageLimit: number | null
+    47→  usedCount: number
+    48→  perCustomerLimit: number | null
+    49→  validFrom: string
+    50→  validUntil: string | null
+    51→  isActive: boolean
+    52→  createdAt: string
+    53→  _count?: { redemptions: number }
+    54→}
+    55→
+    56→type FilterKey = 'all' | 'active' | 'expired' | 'exhausted'
+    57→
+    58→function couponStatus(c: Coupon): { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline'; className?: string } {
+    59→  const now = new Date()
+    60→  if (!c.isActive) return { label: 'معطّل', variant: 'secondary' }
+    61→  if (c.validUntil && new Date(c.validUntil) < now) {
+    62→    return { label: 'منتهي', variant: 'destructive' }
+    63→  }
+    64→  if (c.usageLimit !== null && c.usedCount >= c.usageLimit) {
+    65→    return { label: 'مستنفد', variant: 'destructive' }
+    66→  }
+    67→  return { label: 'نشط', variant: 'default', className: 'bg-emerald-600 hover:bg-emerald-600 text-white' }
+    68→}
+    69→
+    70→function matchesFilter(c: Coupon, f: FilterKey): boolean {
+    71→  const status = couponStatus(c)
+    72→  if (f === 'all') return true
+    73→  if (f === 'active') return status.label === 'نشط'
+    74→  if (f === 'expired') return status.label === 'منتهي'
+    75→  if (f === 'exhausted') return status.label === 'مستنفد'
+    76→  return true
+    77→}
+    78→
+    79→function generateCode(): string {
+    80→  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    81→  let code = ''
+    82→  for (let i = 0; i < 8; i++) {
+    83→    code += chars[Math.floor(Math.random() * chars.length)]
+    84→  }
+    85→  return code
+    86→}
+    87→
+    88→export default function Coupons({ user }: { user: AppUser }) {
+    89→  const [coupons, setCoupons] = useState<Coupon[]>([])
+    90→  const [loading, setLoading] = useState(true)
+    91→  const [filter, setFilter] = useState<FilterKey>('all')
+    92→  const [dialogOpen, setDialogOpen] = useState(false)
+    93→  const [editTarget, setEditTarget] = useState<Coupon | null>(null)
+    94→  const [deleteTarget, setDeleteTarget] = useState<Coupon | null>(null)
+    95→  const [copiedCode, setCopiedCode] = useState<string | null>(null)
+    96→
+    97→  const canManage = user.role === 'admin' || user.role === 'manager'
+    98→
+    99→  const fetchData = useCallback(async () => {
+   100→    setLoading(true)
+   101→    try {
+   102→      const res = await apiFetch('/api/coupons')
+   103→      if (!res.ok) {
+   104→        if (res.status === 403) {
+   105→          setCoupons([])
+   106→          return
+   107→        }
+   108→        throw new Error()
+   109→      }
+   110→      const json = await res.json()
+   111→      setCoupons(json.coupons || [])
+   112→    } catch {
+   113→      toast.error('تعذر جلب الكوبونات')
+   114→    } finally {
+   115→      setLoading(false)
+   116→    }
+   117→  }, [])
+   118→
+   119→  useEffect(() => { fetchData() }, [fetchData])
+   120→
+   121→  const filtered = coupons.filter(c => matchesFilter(c, filter))
+   122→
+   123→  const toggleActive = async (c: Coupon) => {
+   124→    try {
+   125→      const res = await apiFetch('/api/coupons', {
+   126→        method: 'PATCH',
+   127→        headers: { 'Content-Type': 'application/json' },
+   128→        body: JSON.stringify({ id: c.id, isActive: !c.isActive }),
+   129→      })
+   130→      if (!res.ok) throw new Error()
+   131→      toast.success(c.isActive ? 'تم تعطيل الكوبون' : 'تم تفعيل الكوبون')
+   132→      fetchData()
+   133→    } catch {
+   134→      toast.error('فشل في تحديث الحالة')
+   135→    }
+   136→  }
+   137→
+   138→  const copyCode = async (code: string) => {
+   139→    try {
+   140→      await navigator.clipboard.writeText(code)
+   141→      setCopiedCode(code)
+   142→      toast.success('تم نسخ الكود')
+   143→      setTimeout(() => setCopiedCode(null), 1500)
+   144→    } catch {
+   145→      toast.error('تعذر النسخ')
+   146→    }
+   147→  }
+   148→
+   149→  const handleDelete = async () => {
+   150→    if (!deleteTarget) return
+   151→    try {
+   152→      const res = await apiFetch(`/api/coupons?id=${deleteTarget.id}`, { method: 'DELETE' })
+   153→      if (!res.ok) {
+   154→        const j = await res.json()
+   155→        toast.error(j.error || 'فشل في الحذف')
+   156→        return
+   157→      }
+   158→      toast.success('تم حذف الكوبون')
+   159→      setDeleteTarget(null)
+   160→      fetchData()
+   161→    } catch {
+   162→      toast.error('فشل في الحذف')
+   163→    }
+   164→  }
+   165→
+   166→  // إحصائيات سريعة
+   167→  const activeCount = coupons.filter(c => couponStatus(c).label === 'نشط').length
+   168→  const expiredCount = coupons.filter(c => couponStatus(c).label === 'منتهي').length
+   169→  const exhaustedCount = coupons.filter(c => couponStatus(c).label === 'مستنفد').length
+   170→  const totalRedemptions = coupons.reduce((s, c) => s + (c.usedCount || 0), 0)
+   171→
+   172→  return (
+   173→    <div className="space-y-6 animate-slide-up">
+   174→      <div className="flex flex-wrap items-center justify-between gap-3">
+   175→        <div>
+   176→          <h2 className="text-2xl font-bold tracking-tight">الكوبونات</h2>
+   177→          <p className="text-muted-foreground text-sm">
+   178→            {canManage
+   179→              ? 'إدارة كوبونات الخصم - إنشاء وتعديل وحذف'
+   180→              : 'عرض كوبونات الخصم المتاحة'}
+   181→          </p>
+   182→        </div>
+   183→        {canManage && (
+   184→          <Button size="lg" onClick={() => { setEditTarget(null); setDialogOpen(true) }}>
+   185→            <Plus className="ml-2 h-5 w-5" /> كوبون جديد
+   186→          </Button>
+   187→        )}
+   188→      </div>
+   189→
+   190→      {/* بطاقات الإحصائيات */}
+   191→      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+   192→        <Card>
+   193→          <CardContent className="p-4">
+   194→            <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-1">
+   195→              <Ticket className="h-5 w-5" />
+   196→            </div>
+   197→            <p className="text-xs text-muted-foreground">كوبونات نشطة</p>
+   198→            <p className="text-lg font-bold">{activeCount}</p>
+   199→          </CardContent>
+   200→        </Card>
+   201→        <Card>
+   202→          <CardContent className="p-4">
+   203→            <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-1">
+   204→              <TrendingUp className="h-5 w-5" />
+   205→            </div>
+   206→            <p className="text-xs text-muted-foreground">إجمالي الاستخدامات</p>
+   207→            <p className="text-lg font-bold">{totalRedemptions}</p>
+   208→          </CardContent>
+   209→        </Card>
+   210→        <Card>
+   211→          <CardContent className="p-4">
+   212→            <div className="w-9 h-9 rounded-lg bg-red-500/10 text-destructive flex items-center justify-center mb-1">
+   213→              <CalendarClock className="h-5 w-5" />
+   214→            </div>
+   215→            <p className="text-xs text-muted-foreground">منتهية الصلاحية</p>
+   216→            <p className="text-lg font-bold">{expiredCount}</p>
+   217→          </CardContent>
+   218→        </Card>
+   219→        <Card>
+   220→          <CardContent className="p-4">
+   221→            <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center mb-1">
+   222→              <Ban className="h-5 w-5" />
+   223→            </div>
+   224→            <p className="text-xs text-muted-foreground">مستنفدة</p>
+   225→            <p className="text-lg font-bold">{exhaustedCount}</p>
+   226→          </CardContent>
+   227→        </Card>
+   228→      </div>
+   229→
+   230→      {/* جدول الكوبونات */}
+   231→      <Card>
+   232→        <CardHeader>
+   233→          <div className="flex flex-wrap items-center justify-between gap-3">
+   234→            <CardTitle className="text-lg flex items-center gap-2">
+   235→              <Ticket className="h-5 w-5 text-primary" />
+   236→              قائمة الكوبونات
+   237→            </CardTitle>
+   238→            <Tabs value={filter} onValueChange={(v) => setFilter(v as FilterKey)}>
+   239→              <TabsList className="h-9 overflow-x-auto">
+   240→                <TabsTrigger value="all" className="text-xs">الكل</TabsTrigger>
+   241→                <TabsTrigger value="active" className="text-xs">النشطة</TabsTrigger>
+   242→                <TabsTrigger value="expired" className="text-xs">المنتهية</TabsTrigger>
+   243→                <TabsTrigger value="exhausted" className="text-xs">المستنفدة</TabsTrigger>
+   244→              </TabsList>
+   245→            </Tabs>
+   246→          </div>
+   247→        </CardHeader>
+   248→        <CardContent className="p-0">
+   249→          {loading ? (
+   250→            <div className="flex justify-center py-12">
+   251→              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+   252→            </div>
+   253→          ) : !canManage ? (
+   254→            <div className="py-12 text-center">
+   255→              <AlertTriangle className="h-12 w-12 mx-auto mb-3 text-amber-500" />
+   256→              <p className="text-muted-foreground">
+   257→                ليس لديك صلاحية لعرض الكوبونات
+   258→              </p>
+   259→            </div>
+   260→          ) : filtered.length === 0 ? (
+   261→            <div className="py-12 text-center">
+   262→              <Ticket className="h-12 w-12 mx-auto mb-3 text-muted-foreground" />
+   263→              <p className="text-muted-foreground mb-4">
+   264→                {filter === 'all' ? 'لا توجد كوبونات بعد' : 'لا توجد كوبونات في هذه الفئة'}
+   265→              </p>
+   266→              {filter === 'all' && (
+   267→                <Button onClick={() => { setEditTarget(null); setDialogOpen(true) }}>
+   268→                  <Plus className="ml-2 h-4 w-4" /> أنشئ أول كوبون
+   269→                </Button>
+   270→              )}
+   271→            </div>
+   272→          ) : (
+   273→            <ScrollArea className="max-h-[600px]">
+   274→              <Table>
+   275→                <TableHeader>
+   276→                  <TableRow>
+   277→                    <TableHead className="text-right">الكود</TableHead>
+   278→                    <TableHead className="text-right hidden md:table-cell">الوصف</TableHead>
+   279→                    <TableHead className="text-right">الخصم</TableHead>
+   280→                    <TableHead className="text-center">الاستخدامات</TableHead>
+   281→                    <TableHead className="text-center hidden sm:table-cell">الانتهاء</TableHead>
+   282→                    <TableHead className="text-center">الحالة</TableHead>
+   283→                    {canManage && <TableHead className="text-center">إجراءات</TableHead>}
+   284→                  </TableRow>
+   285→                </TableHeader>
+   286→                <TableBody>
+   287→                  {filtered.map(c => {
+   288→                    const status = couponStatus(c)
+   289→                    const usagePct = c.usageLimit
+   290→                      ? Math.min(100, (c.usedCount / c.usageLimit) * 100)
+   291→                      : 0
+   292→                    return (
+   293→                      <TableRow key={c.id}>
+   294→                        <TableCell>
+   295→                          <div className="flex items-center gap-2">
+   296→                            <code className="font-mono text-sm font-bold bg-muted px-2 py-1 rounded">
+   297→                              {c.code}
+   298→                            </code>
+   299→                            <button
+   300→                              onClick={() => copyCode(c.code)}
+   301→                              className="text-muted-foreground hover:text-primary transition-colors"
+   302→                              title="نسخ الكود"
+   303→                            >
+   304→                              {copiedCode === c.code ? (
+   305→                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+   306→                              ) : (
+   307→                                <Copy className="h-3.5 w-3.5" />
+   308→                              )}
+   309→                            </button>
+   310→                          </div>
+   311→                        </TableCell>
+   312→                        <TableCell className="hidden md:table-cell max-w-[200px] truncate text-sm text-muted-foreground">
+   313→                          {c.description || '—'}
+   314→                        </TableCell>
+   315→                        <TableCell>
+   316→                          <div className="flex items-center gap-1.5">
+   317→                            {c.discountType === 'percentage' ? (
+   318→                              <Percent className="h-3.5 w-3.5 text-primary" />
+   319→                            ) : (
+   320→                              <Coins className="h-3.5 w-3.5 text-primary" />
+   321→                            )}
+   322→                            <span className="font-semibold text-sm">
+   323→                              {c.discountType === 'percentage'
+   324→                                ? `${c.discountValue}%`
+   325→                                : formatCurrency(c.discountValue)}
+   326→                            </span>
+   327→                          </div>
+   328→                          {c.maxDiscount && c.discountType === 'percentage' && (
+   329→                            <p className="text-xs text-muted-foreground mt-0.5">
+   330→                              حد أقصى: {formatCurrency(c.maxDiscount)}
+   331→                            </p>
+   332→                          )}
+   333→                          {c.minOrder && (
+   334→                            <p className="text-xs text-muted-foreground mt-0.5">
+   335→                              أدنى طلب: {formatCurrency(c.minOrder)}
+   336→                            </p>
+   337→                          )}
+   338→                        </TableCell>
+   339→                        <TableCell className="text-center">
+   340→                          <div className="inline-flex flex-col items-center gap-1">
+   341→                            <span className="text-sm font-semibold">
+   342→                              {c.usedCount}
+   343→                              {c.usageLimit !== null && (
+   344→                                <span className="text-muted-foreground font-normal"> / {c.usageLimit}</span>
+   345→                              )}
+   346→                            </span>
+   347→                            {c.usageLimit !== null && usagePct > 0 && (
+   348→                              <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
+   349→                                <div
+   350→                                  className={`h-full ${usagePct >= 100 ? 'bg-destructive' : 'bg-primary'}`}
+   351→                                  style={{ width: `${usagePct}%` }}
+   352→                                />
+   353→                              </div>
+   354→                            )}
+   355→                          </div>
+   356→                        </TableCell>
+   357→                        <TableCell className="hidden sm:table-cell text-center text-sm text-muted-foreground">
+   358→                          {c.validUntil ? formatDate(c.validUntil) : '—'}
+   359→                        </TableCell>
+   360→                        <TableCell className="text-center">
+   361→                          <Badge variant={status.variant} className={status.className}>
+   362→                            {status.label}
+   363→                          </Badge>
+   364→                        </TableCell>
+   365→                        {canManage && (
+   366→                          <TableCell>
+   367→                            <div className="flex items-center justify-center gap-1">
+   368→                              <Button
+   369→                                size="sm" variant="ghost"
+   370→                                onClick={() => { setEditTarget(c); setDialogOpen(true) }}
+   371→                                title="تعديل"
+   372→                              >
+   373→                                <Pencil className="h-4 w-4" />
+   374→                              </Button>
+   375→                              <Button
+   376→                                size="sm" variant="ghost"
+   377→                                onClick={() => toggleActive(c)}
+   378→                                title={c.isActive ? 'تعطيل' : 'تفعيل'}
+   379→                                className={c.isActive ? 'text-amber-600' : 'text-emerald-600'}
+   380→                              >
+   381→                                <Power className="h-4 w-4" />
+   382→                              </Button>
+   383→                              {user.role === 'admin' && (
+   384→                                <Button
+   385→                                  size="sm" variant="ghost"
+   386→                                  onClick={() => setDeleteTarget(c)}
+   387→                                  title="حذف"
+   388→                                  className="text-destructive hover:text-destructive"
+   389→                                >
+   390→                                  <Trash2 className="h-4 w-4" />
+   391→                                </Button>
+   392→                              )}
+   393→                            </div>
+   394→                          </TableCell>
+   395→                        )}
+   396→                      </TableRow>
+   397→                    )
+   398→                  })}
+   399→                </TableBody>
+   400→              </Table>
+   401→            </ScrollArea>
+   402→          )}
+   403→        </CardContent>
+   404→      </Card>
+   405→
+   406→      <CouponDialog
+   407→        open={dialogOpen}
+   408→        onOpenChange={(v) => { setDialogOpen(v); if (!v) setEditTarget(null) }}
+   409→        onSuccess={fetchData}
+   410→        editTarget={editTarget}
+   411→      />
+   412→
+   413→      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+   414→        <AlertDialogContent>
+   415→          <AlertDialogHeader>
+   416→            <AlertDialogTitle>حذف الكوبون</AlertDialogTitle>
+   417→            <AlertDialogDescription>
+   418→              هل تريد حذف الكوبون <code className="font-mono font-bold">{deleteTarget?.code}</code>؟
+   419→              سيتم حذف كل سجلات الاستخدام المرتبطة به. لا يمكن التراجع.
+   420→            </AlertDialogDescription>
+   421→          </AlertDialogHeader>
+   422→          <AlertDialogFooter>
+   423→            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+   424→            <AlertDialogAction
+   425→              onClick={handleDelete}
+   426→              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+   427→            >
+   428→              نعم، حذف
+   429→            </AlertDialogAction>
+   430→          </AlertDialogFooter>
+   431→        </AlertDialogContent>
+   432→      </AlertDialog>
+   433→    </div>
+   434→  )
+   435→}
+   436→
+   437→function CouponDialog({
+   438→  open, onOpenChange, onSuccess, editTarget,
+   439→}: {
+   440→  open: boolean
+   441→  onOpenChange: (v: boolean) => void
+   442→  onSuccess: () => void
+   443→  editTarget: Coupon | null
+   444→}) {
+   445→  const isEdit = !!editTarget
+   446→  const [code, setCode] = useState('')
+   447→  const [description, setDescription] = useState('')
+   448→  const [discountType, setDiscountType] = useState<'percentage' | 'fixed'>('percentage')
+   449→  const [discountValue, setDiscountValue] = useState('')
+   450→  const [maxDiscount, setMaxDiscount] = useState('')
+   451→  const [minOrder, setMinOrder] = useState('')
+   452→  const [usageLimit, setUsageLimit] = useState('')
+   453→  const [perCustomerLimit, setPerCustomerLimit] = useState('')
+   454→  const [validUntil, setValidUntil] = useState('')
+   455→  const [saving, setSaving] = useState(false)
+   456→
+   457→  useEffect(() => {
+   458→    if (open) {
+   459→      if (editTarget) {
+   460→        setCode(editTarget.code)
+   461→        setDescription(editTarget.description || '')
+   462→        setDiscountType(editTarget.discountType as 'percentage' | 'fixed')
+   463→        setDiscountValue(String(editTarget.discountValue))
+   464→        setMaxDiscount(editTarget.maxDiscount ? String(editTarget.maxDiscount) : '')
+   465→        setMinOrder(editTarget.minOrder ? String(editTarget.minOrder) : '')
+   466→        setUsageLimit(editTarget.usageLimit !== null ? String(editTarget.usageLimit) : '')
+   467→        setPerCustomerLimit(editTarget.perCustomerLimit !== null ? String(editTarget.perCustomerLimit) : '')
+   468→        setValidUntil(editTarget.validUntil ? editTarget.validUntil.slice(0, 10) : '')
+   469→      } else {
+   470→        setCode(generateCode())
+   471→        setDescription('')
+   472→        setDiscountType('percentage')
+   473→        setDiscountValue('')
+   474→        setMaxDiscount('')
+   475→        setMinOrder('')
+   476→        setUsageLimit('')
+   477→        setPerCustomerLimit('')
+   478→        setValidUntil('')
+   479→      }
+   480→    }
+   481→  }, [open, editTarget])
+   482→
+   483→  const handleSubmit = async (e: React.FormEvent) => {
+   484→    e.preventDefault()
+   485→    if (!code.trim()) {
+   486→      toast.error('كود الكوبون مطلوب')
+   487→      return
+   488→    }
+   489→    if (!discountValue || parseFloat(discountValue) <= 0) {
+   490→      toast.error('قيمة الخصم يجب أن تكون أكبر من صفر')
+   491→      return
+   492→    }
+   493→    if (discountType === 'percentage' && parseFloat(discountValue) > 100) {
+   494→      toast.error('النسبة المئوية يجب ألا تتجاوز 100%')
+   495→      return
+   496→    }
+   497→
+   498→    setSaving(true)
+   499→    try {
+   500→      const body: Record<string, unknown> = {
+   501→        code: code.trim().toUpperCase(),
+   502→        description: description.trim() || undefined,
+   503→        discountType,
+   504→        discountValue: parseFloat(discountValue),
+   505→        maxDiscount: maxDiscount ? parseFloat(maxDiscount) : undefined,
+   506→        minOrder: minOrder ? parseFloat(minOrder) : undefined,
+   507→        usageLimit: usageLimit ? parseInt(usageLimit) : undefined,
+   508→        perCustomerLimit: perCustomerLimit ? parseInt(perCustomerLimit) : undefined,
+   509→        validUntil: validUntil ? new Date(validUntil + 'T23:59:59').toISOString() : undefined,
+   510→      }
+   511→
+   512→      let res: Response
+   513→      if (isEdit) {
+   514→        res = await apiFetch('/api/coupons', {
+   515→          method: 'PATCH',
+   516→          headers: { 'Content-Type': 'application/json' },
+   517→          body: JSON.stringify({ id: editTarget.id, ...body }),
+   518→        })
+   519→      } else {
+   520→        res = await apiFetch('/api/coupons', {
+   521→          method: 'POST',
+   522→          headers: { 'Content-Type': 'application/json' },
+   523→          body: JSON.stringify(body),
+   524→        })
+   525→      }
+   526→      const json = await res.json()
+   527→      if (!res.ok) {
+   528→        toast.error(json.error || 'فشل في الحفظ')
+   529→        return
+   530→      }
+   531→      toast.success(isEdit ? 'تم تعديل الكوبون' : 'تم إنشاء الكوبون')
+   532→      onOpenChange(false)
+   533→      onSuccess()
+   534→    } catch {
+   535→      toast.error('فشل في الحفظ')
+   536→    } finally {
+   537→      setSaving(false)
+   538→    }
+   539→  }
+   540→
+   541→  return (
+   542→    <Dialog open={open} onOpenChange={onOpenChange}>
+   543→      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+   544→        <DialogHeader>
+   545→          <DialogTitle className="flex items-center gap-2">
+   546→            <Ticket className="h-5 w-5 text-primary" />
+   547→            {isEdit ? 'تعديل الكوبون' : 'إنشاء كوبون جديد'}
+   548→          </DialogTitle>
+   549→          <DialogDescription>
+   550→            {isEdit ? `تعديل الكوبون ${editTarget?.code}` : 'أنشئ كوبون خصم جديد للاستخدام في الفواتير'}
+   551→          </DialogDescription>
+   552→        </DialogHeader>
+   553→        <form onSubmit={handleSubmit} className="space-y-4">
+   554→          {/* كود الكوبون */}
+   555→          <div className="space-y-2">
+   556→            <Label htmlFor="code">كود الكوبون *</Label>
+   557→            <div className="flex gap-2">
+   558→              <Input
+   559→                id="code"
+   560→                value={code}
+   561→                onChange={(e) => setCode(e.target.value.toUpperCase())}
+   562→                placeholder="SUMMER20"
+   563→                className="font-mono font-semibold uppercase"
+   564→                required
+   565→                disabled={isEdit}
+   566→              />
+   567→              {!isEdit && (
+   568→                <Button
+   569→                  type="button"
+   570→                  variant="outline"
+   571→                  size="icon"
+   572→                  onClick={() => setCode(generateCode())}
+   573→                  title="توليد كود عشوائي"
+   574→                >
+   575→                  <RefreshCw className="h-4 w-4" />
+   576→                </Button>
+   577→              )}
+   578→            </div>
+   579→            <p className="text-xs text-muted-foreground">
+   580→              حروف لاتينية وأرقام فقط - سيتم تحويله لأحرف كبيرة
+   581→            </p>
+   582→          </div>
+   583→
+   584→          {/* الوصف */}
+   585→          <div className="space-y-2">
+   586→            <Label htmlFor="description">الوصف</Label>
+   587→            <Textarea
+   588→              id="description"
+   589→              value={description}
+   590→              onChange={(e) => setDescription(e.target.value)}
+   591→              placeholder="مثال: خصم الصيف 20% على كل الأطباق"
+   592→              rows={2}
+   593→            />
+   594→          </div>
+   595→
+   596→          {/* نوع الخصم */}
+   597→          <div className="space-y-2">
+   598→            <Label>نوع الخصم *</Label>
+   599→            <RadioGroup
+   600→              value={discountType}
+   601→              onValueChange={(v) => setDiscountType(v as 'percentage' | 'fixed')}
+   602→              className="grid grid-cols-2 gap-3"
+   603→            >
+   604→              <Label
+   605→                htmlFor="type-percentage"
+   606→                className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+   607→                  discountType === 'percentage' ? 'border-primary bg-primary/5' : 'border-input'
+   608→                }`}
+   609→              >
+   610→                <RadioGroupItem value="percentage" id="type-percentage" className="mt-0.5" />
+   611→                <div>
+   612→                  <div className="flex items-center gap-1.5 font-medium text-sm">
+   613→                    <Percent className="h-4 w-4 text-primary" /> نسبة مئوية
+   614→                  </div>
+   615→                  <p className="text-xs text-muted-foreground mt-0.5">
+   616→                    خصم بنسبة % من إجمالي الفاتورة
+   617→                  </p>
+   618→                </div>
+   619→              </Label>
+   620→              <Label
+   621→                htmlFor="type-fixed"
+   622→                className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+   623→                  discountType === 'fixed' ? 'border-primary bg-primary/5' : 'border-input'
+   624→                }`}
+   625→              >
+   626→                <RadioGroupItem value="fixed" id="type-fixed" className="mt-0.5" />
+   627→                <div>
+   628→                  <div className="flex items-center gap-1.5 font-medium text-sm">
+   629→                    <Coins className="h-4 w-4 text-primary" /> مبلغ ثابت
+   630→                  </div>
+   631→                  <p className="text-xs text-muted-foreground mt-0.5">
+   632→                    خصم بمبلغ ثابت بالجنيه
+   633→                  </p>
+   634→                </div>
+   635→              </Label>
+   636→            </RadioGroup>
+   637→          </div>
+   638→
+   639→          {/* قيمة الخصم + أقصى خصم */}
+   640→          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   641→            <div className="space-y-2">
+   642→              <Label htmlFor="discountValue">
+   643→                قيمة الخصم {discountType === 'percentage' ? '(%)' : '(ج.س)'} *
+   644→              </Label>
+   645→              <Input
+   646→                id="discountValue"
+   647→                type="number"
+   648→                step="0.01"
+   649→                min="0"
+   650→                value={discountValue}
+   651→                onChange={(e) => setDiscountValue(e.target.value)}
+   652→                placeholder={discountType === 'percentage' ? '20' : '5000'}
+   653→                required
+   654→              />
+   655→            </div>
+   656→            {discountType === 'percentage' && (
+   657→              <div className="space-y-2">
+   658→                <Label htmlFor="maxDiscount">أقصى خصم (ج.س)</Label>
+   659→                <Input
+   660→                  id="maxDiscount"
+   661→                  type="number"
+   662→                  step="0.01"
+   663→                  min="0"
+   664→                  value={maxDiscount}
+   665→                  onChange={(e) => setMaxDiscount(e.target.value)}
+   666→                  placeholder="10000"
+   667→                />
+   668→                <p className="text-xs text-muted-foreground">
+   669→                  الحد الأقصى لقيمة الخصم (اتركه فارغاً = بلا حد)
+   670→                </p>
+   671→              </div>
+   672→            )}
+   673→          </div>
+   674→
+   675→          {/* الحد الأدنى للطلب + حد الاستخدام لكل زبون */}
+   676→          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   677→            <div className="space-y-2">
+   678→              <Label htmlFor="minOrder">الحد الأدنى للطلب (ج.س)</Label>
+   679→              <Input
+   680→                id="minOrder"
+   681→                type="number"
+   682→                step="0.01"
+   683→                min="0"
+   684→                value={minOrder}
+   685→                onChange={(e) => setMinOrder(e.target.value)}
+   686→                placeholder="0"
+   687→              />
+   688→            </div>
+   689→            <div className="space-y-2">
+   690→              <Label htmlFor="perCustomerLimit">حد الاستخدام لكل زبون</Label>
+   691→              <Input
+   692→                id="perCustomerLimit"
+   693→                type="number"
+   694→                min="0"
+   695→                value={perCustomerLimit}
+   696→                onChange={(e) => setPerCustomerLimit(e.target.value)}
+   697→                placeholder="1"
+   698→              />
+   699→              <p className="text-xs text-muted-foreground">
+   700→                عدد المرات القصوى لكل زبون (فارغ = بلا حد)
+   701→              </p>
+   702→            </div>
+   703→          </div>
+   704→
+   705→          {/* عدد الاستخدام الإجمالي + تاريخ الانتهاء */}
+   706→          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   707→            <div className="space-y-2">
+   708→              <Label htmlFor="usageLimit">عدد الاستخدام الإجمالي</Label>
+   709→              <Input
+   710→                id="usageLimit"
+   711→                type="number"
+   712→                min="0"
+   713→                value={usageLimit}
+   714→                onChange={(e) => setUsageLimit(e.target.value)}
+   715→                placeholder="100"
+   716→              />
+   717→              <p className="text-xs text-muted-foreground">
+   718→                إجمالي المرات المسموحة (فارغ = بلا حد)
+   719→              </p>
+   720→            </div>
+   721→            <div className="space-y-2">
+   722→              <Label htmlFor="validUntil">تاريخ انتهاء الصلاحية</Label>
+   723→              <Input
+   724→                id="validUntil"
+   725→                type="date"
+   726→                value={validUntil}
+   727→                onChange={(e) => setValidUntil(e.target.value)}
+   728→              />
+   729→              <p className="text-xs text-muted-foreground">
+   730→                يبقى الكوبون صالحاً حتى هذا التاريخ
+   731→              </p>
+   732→            </div>
+   733→          </div>
+   734→
+   735→          <DialogFooter>
+   736→            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+   737→              إلغاء
+   738→            </Button>
+   739→            <Button type="submit" disabled={saving}>
+   740→              {saving && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
+   741→              {isEdit ? 'حفظ التعديلات' : 'إنشاء الكوبون'}
+   742→            </Button>
+   743→          </DialogFooter>
+   744→        </form>
+   745→      </DialogContent>
+   746→    </Dialog>
+   747→  )
+   748→}
+   749→

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import {
   LayoutDashboard, Receipt, ShoppingCart, Boxes, Wallet,
   Truck, BarChart3, Users, Utensils, LogOut, Menu, ChevronLeft, Bell, QrCode, Star, Shield,
-  Clock, Ticket, Award,
+  Clock, Ticket, Award, ChefHat, FileText, ClipboardList, PackageCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -30,6 +30,11 @@ import AuditLogView from './audit-log'
 import Shifts from './shifts'
 import Coupons from './coupons'
 import Loyalty from './loyalty'
+import Recipes from './recipes'
+import Employees from './employees'
+import Vouchers from './vouchers'
+import PurchaseOrders from './purchase-orders'
+import InventoryOrders from './inventory-orders'
 import InstallPWAButton from './install-pwa'
 
 export type AppUser = {
@@ -57,6 +62,11 @@ type Tab =
   | 'shifts'
   | 'coupons'
   | 'loyalty'
+  | 'recipes'
+  | 'employees'
+  | 'vouchers'
+  | 'purchaseOrders'
+  | 'inventoryOrders'
 
 const NAV_SECTIONS: {
   title: string
@@ -87,6 +97,16 @@ const NAV_SECTIONS: {
       { id: 'suppliers', label: 'الموردون', icon: <Truck className="h-5 w-5" /> },
       { id: 'expenses', label: 'المصروفات', icon: <Wallet className="h-5 w-5" /> },
       { id: 'reviews', label: 'تقييمات الأطباق', icon: <Star className="h-5 w-5" /> },
+    ],
+  },
+  {
+    title: 'المالية والموظفون',
+    items: [
+      { id: 'recipes', label: 'بطاقات الأطباق', icon: <ChefHat className="h-5 w-5" /> },
+      { id: 'employees', label: 'الموظفون', icon: <Users className="h-5 w-5" /> },
+      { id: 'vouchers', label: 'السندات المالية', icon: <FileText className="h-5 w-5" /> },
+      { id: 'purchaseOrders', label: 'أوامر الشراء', icon: <ClipboardList className="h-5 w-5" /> },
+      { id: 'inventoryOrders', label: 'أوامر المخزون', icon: <PackageCheck className="h-5 w-5" /> },
     ],
   },
   {
@@ -297,6 +317,11 @@ export default function AppClient({ user }: { user: AppUser }) {
             {tab === 'expenses' && <Expenses user={user} />}
             {tab === 'suppliers' && <Suppliers user={user} />}
             {tab === 'reviews' && <ReviewsManagement user={user} />}
+            {tab === 'recipes' && <Recipes user={user} />}
+            {tab === 'employees' && <Employees user={user} />}
+            {tab === 'vouchers' && <Vouchers user={user} />}
+            {tab === 'purchaseOrders' && <PurchaseOrders user={user} />}
+            {tab === 'inventoryOrders' && <InventoryOrders user={user} />}
             {tab === 'reports' && <Reports />}
             {tab === 'audit' && user.role !== 'cashier' && <AuditLogView user={user} />}
             {tab === 'users' && user.role === 'admin' && <UsersManagement currentUser={user} />}

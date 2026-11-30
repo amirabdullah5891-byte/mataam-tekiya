@@ -18,6 +18,11 @@ export type PermissionKey =
   | 'shifts'           // الورديات
   | 'coupons'          // الكوبونات
   | 'loyalty'          // نقاط الولاء
+  | 'recipes'          // بطاقات الأطباق والوصفات
+  | 'employees'        // الموظفون
+  | 'vouchers'         // السندات المالية
+  | 'purchaseOrders'   // أوامر الشراء
+  | 'inventoryOrders'  // أوامر المخزون
 
 // كل الصلاحيات المتاحة
 export const ALL_PERMISSIONS: { key: PermissionKey; label: string; description: string }[] = [
@@ -37,6 +42,11 @@ export const ALL_PERMISSIONS: { key: PermissionKey; label: string; description: 
   { key: 'shifts', label: 'الورديات', description: 'إدارة ورديات الكاشير (فتح/إقفال)' },
   { key: 'coupons', label: 'الكوبونات', description: 'إدارة كوبونات الخصم' },
   { key: 'loyalty', label: 'نقاط الولاء', description: 'إدارة نقاط الولاء للزبائن' },
+  { key: 'recipes', label: 'بطاقات الأطباق', description: 'إدارة وصفات الأطباق والمقادير وتكاليفها' },
+  { key: 'employees', label: 'الموظفون', description: 'إدارة بطاقات الموظفين والرواتب والمدفوعات' },
+  { key: 'vouchers', label: 'السندات المالية', description: 'إدارة سندات القبض والصرف' },
+  { key: 'purchaseOrders', label: 'أوامر الشراء', description: 'إنشاء ومتابعة أوامر الشراء من الموردين' },
+  { key: 'inventoryOrders', label: 'أوامر المخزون', description: 'إدارة أوامر الاستلام والتسليم والإذنات' },
 ]
 
 // الصلاحيات الافتراضية حسب الدور
@@ -46,7 +56,7 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
       // المدير له كل الصلاحيات
       return ALL_PERMISSIONS.reduce((acc, p) => ({ ...acc, [p.key]: true }), {} as Record<PermissionKey, boolean>)
     case 'manager':
-      // المشفر: كل شيء إلا إدارة المستخدمين
+      // المشرف: كل شيء إلا إدارة المستخدمين
       return {
         dashboard: true,
         customerOrders: true,
@@ -64,9 +74,14 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         shifts: true,
         coupons: true,
         loyalty: true,
+        recipes: true,
+        employees: true,
+        vouchers: true,
+        purchaseOrders: true,
+        inventoryOrders: true,
       }
     case 'cashier':
-      // الكاشير: العمليات اليومية فقط
+      // الكاشير: العمليات اليومية الأساسية فقط
       return {
         dashboard: true,
         customerOrders: true,
@@ -84,6 +99,11 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         shifts: true,
         coupons: true,
         loyalty: true,
+        recipes: false,
+        employees: false,
+        vouchers: false,
+        purchaseOrders: false,
+        inventoryOrders: false,
       }
     default:
       return ALL_PERMISSIONS.reduce((acc, p) => ({ ...acc, [p.key]: false }), {} as Record<PermissionKey, boolean>)
