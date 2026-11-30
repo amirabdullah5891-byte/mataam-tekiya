@@ -76,6 +76,7 @@ export default function Shifts({ user }: { user: AppUser }) {
   const [loading, setLoading] = useState(true)
   const [openDialog, setOpenDialog] = useState(false)
   const [closeDialog, setCloseDialog] = useState(false)
+  const [manualDialog, setManualDialog] = useState(false)
   const [todaySales, setTodaySales] = useState(0)
   const [todayInvoices, setTodayInvoices] = useState(0)
   const [activeShiftsCount, setActiveShiftsCount] = useState(0)
@@ -139,6 +140,17 @@ export default function Shifts({ user }: { user: AppUser }) {
         ) : (
           <Button size="lg" onClick={() => setOpenDialog(true)}>
             <Play className="ml-2 h-5 w-5" /> فتح وردية جديدة
+          </Button>
+        )}
+
+        {/* زر تسجيل وردية يدوياً - للمدير فقط */}
+        {(user.role === 'admin' || user.role === 'manager') && (
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={() => setManualDialog(true)}
+          >
+            <Clock className="ml-2 h-5 w-5" /> تسجيل وردية يدوياً
           </Button>
         )}
       </div>
@@ -380,6 +392,12 @@ export default function Shifts({ user }: { user: AppUser }) {
           onSuccess={fetchData}
         />
       )}
+
+      <ManualShiftDialog
+        open={manualDialog}
+        onOpenChange={setManualDialog}
+        onSuccess={fetchData}
+      />
     </div>
   )
 }
@@ -694,6 +712,183 @@ function CloseShiftDialog({
               {saving && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
               <Square className="ml-2 h-4 w-4" />
               تأكيد الإقفال
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ============ Dialog تسجيل وردية يدوياً ============
+function ManualShiftDialog({
+  open, onOpenChange, onSuccess,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  onSuccess: () => void
+}) {
+  const [users, setUsers] = useState<AppUser[]>([])
+  const [userId, setUserId] = useState('')
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
+  const [openingCash, setOpeningCash] = useState('')
+  const [closingCash, setClosingCash] = useState('')
+  const [notes, setNotes] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      apiFetch('/api/users')
+        .then(r => r.json())
+        .then(json => {
+          setUsers(json.users || [])
+          if (json.users?.[0]) setUserId(json.users[0].id)
+        })
+        .catch(() => {})
+
+      const today = new Date()
+      const startToday = new Date(today)
+      startToday.setHours(8, 0, 0, 0)
+      const endToday = new Date(today)
+      endToday.setHours(16, 0, 0, 0)
+      setStartTime(startToday.toISOString().slice(0, 16))
+      setEndTime(endToday.toISOString().slice(0, 16))
+    }
+  }, [open])
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!userId || !startTime || !endTime) {
+      toast.error('يرجى ملء جميع الحقول المطلوبة')
+      return
+    }
+    setLoading(true)
+    try {
+      const res = await apiFetch('/api/shifts/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          startTime: new Date(startTime).toISOString(),
+          endTime: new Date(endTime).toISOString(),
+          openingCash,
+          closingCash,
+          notes,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        toast.error(json.error || 'فشل التسجيل')
+        return
+      }
+      toast.success(`تم تسجيل الوردية ${json.shift.shiftNumber} بنجاح`)
+      setOpeningCash('')
+      setClosingCash('')
+      setNotes('')
+      onOpenChange(false)
+      onSuccess()
+    } catch {
+      toast.error('خطأ في الاتصال')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Clock className="h-5 w-5" />
+            تسجيل وردية يدوياً
+          </DialogTitle>
+          <DialogDescription>
+            للورديات السابقة التي لم تُسجل (نسيان فتح/إقفال الوردية)
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <Label htmlFor="manual-user">المستخدم</Label>
+            <Select value={userId} onValueChange={setUserId}>
+              <SelectTrigger id="manual-user">
+                <SelectValue placeholder="اختر المستخدم" />
+              </SelectTrigger>
+              <SelectContent>
+                {users.map(u => (
+                  <SelectItem key={u.id} value={u.id}>
+                    {u.name} ({u.username}) - {u.role}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="manual-start">وقت البداية</Label>
+              <Input
+                id="manual-start"
+                type="datetime-local"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="manual-end">وقت النهاية</Label>
+              <Input
+                id="manual-end"
+                type="datetime-local"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="manual-open-cash">النقدية الافتتاحية (ج.س)</Label>
+              <Input
+                id="manual-open-cash"
+                type="number"
+                step="0.01"
+                value={openingCash}
+                onChange={(e) => setOpeningCash(e.target.value)}
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <Label htmlFor="manual-close-cash">النقدية الختامية (ج.س)</Label>
+              <Input
+                id="manual-close-cash"
+                type="number"
+                step="0.01"
+                value={closingCash}
+                onChange={(e) => setClosingCash(e.target.value)}
+                placeholder="0"
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="manual-notes">ملاحظات</Label>
+            <Input
+              id="manual-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="سبب التسجيل اليدوي..."
+            />
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              إلغاء
+            </Button>
+            <Button type="submit" disabled={loading}>
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              حفظ الوردية
             </Button>
           </DialogFooter>
         </form>

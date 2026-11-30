@@ -58,6 +58,7 @@ export default function UsersManagement({ currentUser }: { currentUser: AppUser 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<UserRow | null>(null)
   const [toggleTarget, setToggleTarget] = useState<UserRow | null>(null)
+  const [bulkDialog, setBulkDialog] = useState(false)
 
   const fetchData = useCallback(async () => {
     setLoading(true)
@@ -102,9 +103,16 @@ export default function UsersManagement({ currentUser }: { currentUser: AppUser 
             {users.length} مستخدم - إدارة حسابات الموظفين والصلاحيات
           </p>
         </div>
-        <Button onClick={() => { setEditingUser(null); setDialogOpen(true) }}>
-          <Plus className="ml-2 h-4 w-4" /> إضافة مستخدم
-        </Button>
+        <div className="flex gap-2">
+          {user.role === 'admin' && (
+            <Button variant="outline" onClick={() => setBulkDialog(true)}>
+              <Users className="ml-2 h-4 w-4" /> إنشاء كاشيرات متعددة
+            </Button>
+          )}
+          <Button onClick={() => { setEditingUser(null); setDialogOpen(true) }}>
+            <Plus className="ml-2 h-4 w-4" /> إضافة مستخدم
+          </Button>
+        </div>
       </div>
 
       {/* بطاقات الأدوار */}
@@ -257,6 +265,12 @@ export default function UsersManagement({ currentUser }: { currentUser: AppUser 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <BulkCashiersDialog
+        open={bulkDialog}
+        onOpenChange={setBulkDialog}
+        onSuccess={fetchData}
+      />
     </div>
   )
 }
@@ -458,6 +472,159 @@ function UserDialog({
             <Button type="submit" disabled={saving}>
               {saving && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
               {user ? 'حفظ التعديلات' : 'إضافة المستخدم'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ============ Dialog إنشاء كاشيرات متعددة ============
+function BulkCashiersDialog({
+  open, onOpenChange, onSuccess,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  onSuccess: () => void
+}) {
+  const [count, setCount] = useState('2')
+  const [password, setPassword] = useState('cashier123')
+  const [namePrefix, setNamePrefix] = useState('كاشير')
+  const [startFrom, setStartFrom] = useState('1')
+  const [saving, setSaving] = useState(false)
+  const [result, setResult] = useState<any>(null)
+
+  useEffect(() => {
+    if (open) {
+      setResult(null)
+      setCount('2')
+      setPassword('cashier123')
+      setNamePrefix('كاشير')
+      setStartFrom('1')
+    }
+  }, [open])
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await apiFetch('/api/users/create-cashiers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          count: parseInt(count),
+          password,
+          namePrefix,
+          startFrom: parseInt(startFrom),
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        toast.error(json.error || 'فشل الإنشاء')
+        return
+      }
+      setResult(json)
+      toast.success(`تم إنشاء ${json.count} حساب كاشير بنجاح`)
+      onSuccess()
+    } catch {
+      toast.error('خطأ في الاتصال')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Users className="h-5 w-5" />
+            إنشاء كاشيرات متعددة
+          </DialogTitle>
+          <DialogDescription>
+            إنشاء عدة حسابات كاشير دفعة واحدة بكلمة مرور موحدة
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <Label htmlFor="bulk-count">عدد الكاشيرات</Label>
+            <Input
+              id="bulk-count"
+              type="number"
+              min="1"
+              max="20"
+              value={count}
+              onChange={(e) => setCount(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="bulk-prefix">بادئة الاسم</Label>
+            <Input
+              id="bulk-prefix"
+              value={namePrefix}
+              onChange={(e) => setNamePrefix(e.target.value)}
+              placeholder="كاشير"
+              required
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              سيتم إنشاء: {namePrefix} {startFrom}، {namePrefix} {parseInt(startFrom) + 1}، إلخ
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="bulk-start">البدء من رقم</Label>
+              <Input
+                id="bulk-start"
+                type="number"
+                min="1"
+                value={startFrom}
+                onChange={(e) => setStartFrom(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="bulk-password">كلمة المرور</Label>
+              <Input
+                id="bulk-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+              />
+            </div>
+          </div>
+
+          {result && (
+            <div className="bg-emerald-50 dark:bg-emerald-950/30 p-3 rounded-lg border border-emerald-200 dark:border-emerald-900">
+              <p className="font-semibold text-emerald-700 dark:text-emerald-400 mb-2">
+                ✅ تم إنشاء {result.count} حساب بنجاح
+              </p>
+              <p className="text-xs mb-1">كلمة المرور لجميع الحسابات: <code className="font-mono font-bold">{result.defaultPassword}</code></p>
+              <div className="text-xs space-y-1 mt-2">
+                {result.created?.map((u: any) => (
+                  <div key={u.id} className="flex justify-between">
+                    <span>{u.name}</span>
+                    <code className="font-mono">{u.username}</code>
+                  </div>
+                ))}
+              </div>
+              {result.errors?.length > 0 && (
+                <p className="text-xs text-amber-600 mt-2">
+                  ⚠️ {result.errors.length} حساب لم يُنشأ (موجود بالفعل)
+                </p>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              {result ? 'إغلاق' : 'إلغاء'}
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
+              إنشاء الكاشيرات
             </Button>
           </DialogFooter>
         </form>

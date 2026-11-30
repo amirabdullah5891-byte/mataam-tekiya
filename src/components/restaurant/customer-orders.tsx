@@ -24,6 +24,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
 import { formatCurrency, formatDateTime } from '@/lib/format'
 import { RESTAURANT_INFO } from '@/lib/restaurant'
@@ -89,6 +90,7 @@ export default function CustomerOrders({ user }: { user: AppUser }) {
   const [stats, setStats] = useState<any>({})
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('pending')
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'menu' | 'manual'>('all')
   const [viewOrder, setViewOrder] = useState<CustomerOrder | null>(null)
   const [updating, setUpdating] = useState(false)
 
@@ -97,14 +99,23 @@ export default function CustomerOrders({ user }: { user: AppUser }) {
     try {
       const res = await apiFetch(`/api/customer-orders?status=${statusFilter}&limit=50`)
       const json = await res.json()
-      setOrders(json.orders || [])
+      let allOrders = json.orders || []
+      // فلترة حسب المصدر
+      if (sourceFilter === 'menu') {
+        // طلبات المنيو: لها customerPhone أو customerName أو أتت من /menu
+        allOrders = allOrders.filter((o: CustomerOrder) => o.customerPhone || o.customerName)
+      } else if (sourceFilter === 'manual') {
+        // طلبات يدوية: أدخلها الكاشير بدون بيانات زبون
+        allOrders = allOrders.filter((o: CustomerOrder) => !o.customerPhone && !o.customerName)
+      }
+      setOrders(allOrders)
       setStats(json.stats || {})
     } catch {
       toast.error('تعذر جلب الطلبات')
     } finally {
       setLoading(false)
     }
-  }, [statusFilter])
+  }, [statusFilter, sourceFilter])
 
   useEffect(() => {
     fetchData()
@@ -157,6 +168,15 @@ export default function CustomerOrders({ user }: { user: AppUser }) {
           تحديث
         </Button>
       </div>
+
+      {/* تبويب تقسيم الطلبات: الكل / من المنيو / يدوية */}
+      <Tabs value={sourceFilter} onValueChange={(v) => setSourceFilter(v as any)}>
+        <TabsList className="grid w-full grid-cols-3 max-w-md">
+          <TabsTrigger value="all">كل الطلبات</TabsTrigger>
+          <TabsTrigger value="menu">📋 من المنيو</TabsTrigger>
+          <TabsTrigger value="manual">✍️ يدوية</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {/* بطاقات الإحصائيات حسب الحالة */}
       <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
