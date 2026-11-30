@@ -52,6 +52,12 @@ model User {
   createdCoupons     Coupon[]
   couponUses         CouponRedemption[]
   shifts             Shift[]
+  recipes            Recipe[]
+  employees          Employee[]
+  employeePayments   EmployeePayment[]
+  vouchers           PaymentVoucher[]
+  purchaseOrders     PurchaseOrder[]
+  inventoryOrders    InventoryOrder[]
 }
 
 // جلسات تسجيل الدخول - بديل موثوق عن NextAuth JWT
@@ -85,6 +91,7 @@ model MenuItem {
   invoiceItems InvoiceItem[]
   orderItems  CustomerOrderItem[]
   reviews     Review[]
+  recipe      Recipe?
 }
 
 // تقييمات الأطباق من الزبائن
@@ -147,6 +154,7 @@ model Invoice {
   cashier       User?          @relation(fields: [cashierId], references: [id])
   couponRedemptions CouponRedemption[]
   loyaltyEarnings LoyaltyPoint[]
+  vouchers PaymentVoucher[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
@@ -184,6 +192,7 @@ model Supplier {
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   purchases Purchase[]
+  purchaseOrders PurchaseOrder[]
 
   @@index([name])
 }
@@ -207,6 +216,9 @@ model Purchase {
   @@index([supplierId])
   @@index([createdAt])
   @@index([status])
+  // ربط بأمر الشراء (اختياري - إذا الفاتورة منشأة من أمر شراء)
+  purchaseOrderId String? @unique
+  purchaseOrder  PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
 }
 
 // بنود الشراء
@@ -241,6 +253,9 @@ model InventoryItem {
   updatedAt    DateTime        @updatedAt
   movements    StockMovement[]
   purchaseItems PurchaseItem[]
+  recipeIngredients RecipeIngredient[]
+  inventoryOrderItems InventoryOrderItem[]
+  purchaseOrderItems PurchaseOrderItem[]
 
   @@index([category])
   @@index([isActive])
@@ -515,4 +530,246 @@ model SystemAlert {
   @@index([severity])
   @@index([isRead])
   @@index([createdAt])
+}
+
+// ============ بطاقات الأطباق - Recipes ============
+// وصفة كل طبق مع المقادير والحسابات
+model Recipe {
+  id           String   @id @default(cuid())
+  menuItemId   String   @unique
+  menuItem     MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  // خطوات التحضير
+  instructions String   // خطوات الوصفة (نص متعدد الأسطر)
+  prepTime     Int?     // وقت التحضير بالدقائق
+  cookTime     Int?     // وقت الطبخ بالدقائق
+  servings     Int      @default(1) // عدد الحصص
+  // الحسابات
+  totalCost    Float    @default(0) // إجمالي تكلفة المقادير
+  profitMargin Float    @default(0) // هامش الربح (سعر البيع - التكلفة)
+  profitPercent Float   @default(0) // نسبة الربح %
+  // معلومات إضافية
+  difficulty   String   @default("easy") // easy, medium, hard
+  notes        String?
+  createdById  String?
+  createdBy    User?    @relation(fields: [createdById], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ingredients  RecipeIngredient[]
+
+  @@index([menuItemId])
+}
+
+// مقادير الوصفة - مرتبطة بعناصر المخزون
+model RecipeIngredient {
+  id              String        @id @default(cuid())
+  recipeId        String
+  recipe          Recipe        @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  inventoryItemId String?
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id])
+  name            String        // اسم المقدار
+  quantity        Float         // الكمية
+  unit            String        // الوحدة (كجم، لتر، قطعة، ملعقة، إلخ)
+  cost            Float         @default(0) // تكلفة هذا المقدار
+  notes           String?
+
+  @@index([recipeId])
+  @@index([inventoryItemId])
+}
+
+// ============ الموظفون - Employees ============
+// بطاقات تعريفية للموظفين (مستقلة عن حسابات المستخدمين)
+model Employee {
+  id           String    @id @default(cuid())
+  employeeCode String    @unique // كود الموظف (مثل: EMP-001)
+  name         String
+  phone        String?
+  nationalId   String?   // رقم الهوية
+  photoUrl     String?
+  // الوظيفة
+  position     String    // شيف، ويتر، كاشير، منظف، عامل، إلخ
+  department   String?   // المطبخ، الصالة، المحاسبة، إلخ
+  // الأجر
+  employmentType String  @default("daily") // daily (يومي), monthly (شهري), hourly (بالساعة)
+  dailyWage     Float    @default(0) // الأجر اليومي
+  monthlySalary Float    @default(0) // الراتب الشهري
+  hourlyRate    Float    @default(0) // الأجر بالساعة
+  // وقت العمل
+  workStart    String?   // وقت بداية العمل (مثل: "08:00")
+  workEnd      String?   // وقت نهاية العمل (مثل: "16:00")
+  workDays     String?   // أيام العمل (مثل: "السبت-الخميس")
+  weeklyOff    String?   // الإجازة الأسبوعية (مثل: "الجمعة")
+  // الحالة
+  hireDate     DateTime  @default(now())
+  endDate      DateTime? // تاريخ انتهاء العمل (إن وجد)
+  isActive     Boolean   @default(true)
+  notes        String?
+  // الربط بحساب المستخدم (اختياري)
+  userId       String?
+  user         User?     @relation(fields: [userId], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  // العلاقات
+  payments     EmployeePayment[]
+
+  @@index([position])
+  @@index([isActive])
+  @@index([employeeCode])
+}
+
+// مدفوعات الموظفين - سندات صرف الرواتب والأجور
+model EmployeePayment {
+  id          String    @id @default(cuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  // نوع الدفع
+  type        String    // salary (راتب), advance (سلفة), bonus (مكافأة), overtime (بدل عمل إضافي)
+  amount      Float     // المبلغ
+  // الفترة
+  periodFrom  DateTime?
+  periodTo    DateTime?
+  paymentDate DateTime  @default(now())
+  // معلومات إضافية
+  method      String    @default("cash") // cash, bank, wallet
+  reference   String?   // رقم الإيصال أو المرجع
+  notes       String?
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+
+  @@index([employeeId])
+  @@index([type])
+  @@index([paymentDate])
+}
+
+// ============ السندات المالية - Vouchers ============
+// سندات القبض والصرف
+model PaymentVoucher {
+  id            String    @id @default(cuid())
+  voucherNumber String    @unique // رقم السند (مثل: RV-2024-001 أو PV-2024-001)
+  type          String    // receipt (سند قبض), payment (سند صرف)
+  // الطرف الآخر
+  partyType     String    // customer, supplier, employee, other
+  partyId       String?
+  partyName     String    // اسم الطرف
+  partyPhone    String?
+  // المبلغ
+  amount        Float
+  method        String    @default("cash") // cash, bank, wallet, cheque
+  reference     String?   // رقم الشيك أو التحويل
+  // التصنيف
+  category      String?   // salary, rent, utility, purchase, sale, refund, etc.
+  description   String?
+  // الربط بفواتير أخرى (اختياري)
+  invoiceId     String?
+  invoice       Invoice?  @relation(fields: [invoiceId], references: [id])
+  // المستخدم
+  userId        String?
+  user          User?     @relation(fields: [userId], references: [id])
+  shiftId       String?
+  date          DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  @@index([type])
+  @@index([partyType])
+  @@index([date])
+  @@index([voucherNumber])
+}
+
+// ============ أوامر الشراء - Purchase Orders ============
+// أمر شراء من مورد قبل الاستلام
+model PurchaseOrder {
+  id              String    @id @default(cuid())
+  orderNumber     String    @unique // رقم أمر الشراء (PO-2024-001)
+  supplierId      String
+  supplier        Supplier  @relation(fields: [supplierId], references: [id])
+  // الحالة
+  status          String    @default("draft") // draft, sent, partial, received, cancelled
+  // المعلومات
+  orderDate       DateTime  @default(now())
+  expectedDate    DateTime? // تاريخ الاستلام المتوقع
+  receivedDate    DateTime?
+  // المبالغ
+  subtotal        Float     @default(0)
+  taxAmount       Float     @default(0)
+  total           Float     @default(0)
+  // ملاحظات
+  notes           String?
+  createdById     String?
+  createdBy       User?     @relation(fields: [createdById], references: [id])
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  items           PurchaseOrderItem[]
+  purchase        Purchase?
+
+  @@index([supplierId])
+  @@index([status])
+  @@index([orderDate])
+}
+
+// بنود أمر الشراء
+model PurchaseOrderItem {
+  id              String        @id @default(cuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  inventoryItemId String?
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id])
+  name            String
+  quantity        Float
+  unit            String?
+  unitCost        Float
+  total           Float         @default(0)
+  receivedQuantity Float        @default(0) // الكمية المستلمة فعلياً
+
+  @@index([purchaseOrderId])
+  @@index([inventoryItemId])
+}
+
+// ============ أوامر المخزون - Inventory Orders ============
+// أوامر استلام/تسليم/إذن دخول/إذن خروج
+model InventoryOrder {
+  id              String    @id @default(cuid())
+  orderNumber     String    @unique // رقم الأمر (مثل: GRN-2024-001)
+  type            String    // receipt (استلام), delivery (تسليم), in (إذن دخول), out (إذن خروج)
+  // الطرف
+  partyType       String?   // supplier, customer, employee, department, kitchen
+  partyId         String?
+  partyName       String?
+  // المرجع
+  reference       String?   // رقم أمر الشراء المرتبط أو الفاتورة
+  purchaseOrderId String?
+  // معلومات
+  date            DateTime  @default(now())
+  totalValue      Float     @default(0)
+  notes           String?
+  // المستخدم
+  createdById     String?
+  createdBy       User?     @relation(fields: [createdById], references: [id])
+  createdAt       DateTime  @default(now())
+
+  items           InventoryOrderItem[]
+
+  @@index([type])
+  @@index([date])
+  @@index([orderNumber])
+}
+
+// بنود أمر المخزون
+model InventoryOrderItem {
+  id              String          @id @default(cuid())
+  inventoryOrderId String
+  inventoryOrder  InventoryOrder  @relation(fields: [inventoryOrderId], references: [id], onDelete: Cascade)
+  inventoryItemId String
+  inventoryItem   InventoryItem   @relation(fields: [inventoryItemId], references: [id])
+  name            String
+  quantity        Float
+  unit            String
+  unitCost        Float           @default(0)
+  total           Float           @default(0)
+  notes           String?
+
+  @@index([inventoryOrderId])
+  @@index([inventoryItemId])
 }

@@ -317,6 +317,16 @@ export default function MenuPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-accent/20 to-background">
+      {/* لافتة المطعم في الأعلى */}
+      <div className="w-full bg-black">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/menu-banner.png"
+          alt="لافتة مطعم التكية"
+          className="w-full max-h-[300px] object-cover object-center"
+        />
+      </div>
+
       {/* رأس الصفحة */}
       <header className="sticky top-0 z-30 bg-card/95 backdrop-blur-md border-b shadow-sm">
         <div className="container mx-auto px-4 py-3">

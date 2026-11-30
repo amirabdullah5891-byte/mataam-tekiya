@@ -126,6 +126,71 @@ export async function PUT(
       include: { items: true },
     })
 
+    // ============ عند إكتمال الطلب: إنشاء فاتورة تلقائياً ليُحتسب في المبيعات ============
+    if (status === 'completed' && existing.status !== 'completed') {
+      // التحقق من عدم وجود فاتورة مرتبطة بالفعل
+      const existingInvoice = await db.invoice.findFirst({
+        where: {
+          customerPhone: existing.customerPhone || undefined,
+          notes: { contains: existing.orderNumber },
+        },
+      })
+
+      if (!existingInvoice) {
+        // توليد رقم فاتورة
+        const today = new Date()
+        const yyyy = today.getFullYear()
+        const mm = String(today.getMonth() + 1).padStart(2, '0')
+        const dd = String(today.getDate()).padStart(2, '0')
+        const prefix = `INV-${yyyy}${mm}${dd}-`
+        const startOfDay = new Date(today)
+        startOfDay.setHours(0, 0, 0, 0)
+        const endOfDay = new Date(today)
+        endOfDay.setHours(23, 59, 59, 999)
+        const todayCount = await db.invoice.count({
+          where: { createdAt: { gte: startOfDay, lte: endOfDay } },
+        })
+        const invoiceNumber = `${prefix}${String(todayCount + 1).padStart(3, '0')}`
+
+        // إنشاء الفاتورة من بنود الطلب
+        const invoiceItemsData = existing.items.map(it => ({
+          menuItemId: it.menuItemId,
+          name: it.name,
+          quantity: it.quantity,
+          price: it.price,
+          total: it.total,
+        }))
+
+        const subtotal = existing.subtotal
+        const total = existing.total
+
+        await db.invoice.create({
+          data: {
+            invoiceNumber,
+            customerName: existing.customerName,
+            customerPhone: existing.customerPhone,
+            customerId: existing.customerId,
+            tableNumber: existing.tableNumber,
+            subtotal,
+            taxRate: 0,
+            taxAmount: 0,
+            discount: 0,
+            discountType: 'none',
+            total,
+            paidAmount: existing.paymentMethod === 'wallet' ? total : total,
+            change: 0,
+            paymentMethod: existing.paymentMethod,
+            status: 'completed',
+            notes: `فاتورة منشأة تلقائياً من طلب المنيو ${existing.orderNumber}`,
+            shift: null,
+            shiftId: null,
+            cashierId: user.id,
+            items: { create: invoiceItemsData },
+          },
+        })
+      }
+    }
+
     // إرسال إشعار SMS تلقائي للزبون عند تغير الحالة (لكل الحالات ما عدا pending)
     if (status !== 'pending' && existing.customerPhone) {
       try {

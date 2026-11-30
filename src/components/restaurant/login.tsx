@@ -135,8 +135,13 @@ export default function LoginClient({ needsSetup }: { needsSetup: boolean }) {
       <div className="w-full max-w-md">
         {/* شعار واسم المطعم */}
         <div className="text-center mb-6">
-          <div className="inline-flex w-16 h-16 rounded-2xl bg-primary text-primary-foreground items-center justify-center shadow-lg mb-3">
-            <Utensils className="h-8 w-8" />
+          <div className="inline-flex w-32 h-32 rounded-2xl items-center justify-center shadow-lg mb-3 overflow-hidden bg-white border-4 border-primary/20">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/restaurant-logo.png"
+              alt="شعار مطعم التكية"
+              className="w-full h-full object-contain"
+            />
           </div>
           <h1 className="text-2xl font-bold tracking-tight">{RESTAURANT_INFO.name}</h1>
           <p className="text-base text-primary font-medium">{RESTAURANT_INFO.subtitle}</p>

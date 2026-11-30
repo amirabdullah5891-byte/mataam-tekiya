@@ -26,6 +26,21 @@ export type AuditAction =
   | 'supplier_create'
   | 'supplier_update'
   | 'supplier_delete'
+  | 'recipe_create'
+  | 'recipe_update'
+  | 'recipe_delete'
+  | 'employee_create'
+  | 'employee_update'
+  | 'employee_deactivate'
+  | 'employee_payment_create'
+  | 'voucher_create'
+  | 'voucher_update'
+  | 'voucher_delete'
+  | 'purchase_order_create'
+  | 'purchase_order_update'
+  | 'purchase_order_delete'
+  | 'inventory_order_create'
+  | 'inventory_order_delete'
 
 export type EntityType =
   | 'user'
@@ -39,6 +54,13 @@ export type EntityType =
   | 'review'
   | 'supplier'
   | 'session'
+  | 'coupon'
+  | 'recipe'
+  | 'employee'
+  | 'employee_payment'
+  | 'voucher'
+  | 'purchase_order'
+  | 'inventory_order'
 
 type LogOptions = {
   action: AuditAction | string
@@ -50,20 +72,39 @@ type LogOptions = {
   userAgent?: string
   metadata?: Record<string, any>
   status?: 'success' | 'failed' | 'error'
+  // دعم تمرير request و user مباشرة (يُستخرج منهما userId/ipAddress/userAgent)
+  // الحقول الصريحة أعلاه لها الأسبقية إن وُجدت
+  req?: Request
+  user?: { id: string } | SessionUserLike
+}
+
+// نوع مبسط للمستخدم (لتجنب الاستيراد الدائري من session)
+type SessionUserLike = {
+  id: string
+  username?: string
+  name?: string
+  role?: string
 }
 
 // تسجيل حدث في سجل الأحداث الأمنية
 export async function logAudit(options: LogOptions): Promise<void> {
   try {
+    // استخراج userId/ipAddress/userAgent من req و user إن لم تُمرر صراحةً
+    const userId = options.userId || options.user?.id || null
+    const ipAddress =
+      options.ipAddress || (options.req ? getClientIP(options.req) : null) || null
+    const userAgent =
+      options.userAgent || (options.req ? getUserAgent(options.req) : null) || null
+
     await db.auditLog.create({
       data: {
         action: options.action,
         entityType: options.entityType,
         entityId: options.entityId || null,
         description: options.description || null,
-        userId: options.userId || null,
-        ipAddress: options.ipAddress || null,
-        userAgent: options.userAgent || null,
+        userId,
+        ipAddress,
+        userAgent,
         metadata: options.metadata ? JSON.stringify(options.metadata) : null,
         status: options.status || 'success',
       },
