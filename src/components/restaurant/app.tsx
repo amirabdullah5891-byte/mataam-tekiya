@@ -5,6 +5,7 @@ import {
   LayoutDashboard, Receipt, ShoppingCart, Boxes, Wallet,
   Truck, BarChart3, Users, Utensils, LogOut, Menu, ChevronLeft, Bell, QrCode, Star, Shield,
   Clock, Ticket, Award, ChefHat, FileText, ClipboardList, PackageCheck,
+  MessageSquare, Settings,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -35,6 +36,11 @@ import Employees from './employees'
 import Vouchers from './vouchers'
 import PurchaseOrders from './purchase-orders'
 import InventoryOrders from './inventory-orders'
+import Assets from './assets'
+import Accounts from './accounts'
+import Journal from './journal'
+import SettingsPage from './settings'
+import SmsManagement from './sms'
 import InstallPWAButton from './install-pwa'
 
 export type AppUser = {
@@ -67,6 +73,11 @@ type Tab =
   | 'vouchers'
   | 'purchaseOrders'
   | 'inventoryOrders'
+  | 'assets'
+  | 'accounts'
+  | 'journal'
+  | 'settings'
+  | 'sms'
 
 const NAV_SECTIONS: {
   title: string
@@ -107,6 +118,16 @@ const NAV_SECTIONS: {
       { id: 'vouchers', label: 'السندات المالية', icon: <FileText className="h-5 w-5" /> },
       { id: 'purchaseOrders', label: 'أوامر الشراء', icon: <ClipboardList className="h-5 w-5" /> },
       { id: 'inventoryOrders', label: 'أوامر المخزون', icon: <PackageCheck className="h-5 w-5" /> },
+    ],
+  },
+  {
+    title: 'المحاسبة والنظام',
+    items: [
+      { id: 'assets', label: 'الأصول الثابتة', icon: <Boxes className="h-5 w-5" /> },
+      { id: 'accounts', label: 'الحسابات المالية', icon: <FileText className="h-5 w-5" /> },
+      { id: 'journal', label: 'القيود المحاسبية', icon: <Receipt className="h-5 w-5" /> },
+      { id: 'sms', label: 'سجل SMS', icon: <MessageSquare className="h-5 w-5" /> },
+      { id: 'settings', label: 'الإعدادات', icon: <Settings className="h-5 w-5" />, adminOnly: true },
     ],
   },
   {
@@ -322,6 +343,11 @@ export default function AppClient({ user }: { user: AppUser }) {
             {tab === 'vouchers' && <Vouchers user={user} />}
             {tab === 'purchaseOrders' && <PurchaseOrders user={user} />}
             {tab === 'inventoryOrders' && <InventoryOrders user={user} />}
+            {tab === 'assets' && <Assets user={user} />}
+            {tab === 'accounts' && <Accounts user={user} />}
+            {tab === 'journal' && <Journal user={user} />}
+            {tab === 'sms' && <SmsManagement user={user} />}
+            {tab === 'settings' && user.role === 'admin' && <SettingsPage user={user} />}
             {tab === 'reports' && <Reports />}
             {tab === 'audit' && user.role !== 'cashier' && <AuditLogView user={user} />}
             {tab === 'users' && user.role === 'admin' && <UsersManagement currentUser={user} />}

@@ -23,6 +23,11 @@ export type PermissionKey =
   | 'vouchers'         // السندات المالية
   | 'purchaseOrders'   // أوامر الشراء
   | 'inventoryOrders'  // أوامر المخزون
+  | 'assets'           // الأصول الثابتة
+  | 'accounts'         // الحسابات المالية
+  | 'journal'          // القيود المحاسبية
+  | 'settings'         // الإعدادات (admin only)
+  | 'sms'              // سجل SMS
 
 // كل الصلاحيات المتاحة
 export const ALL_PERMISSIONS: { key: PermissionKey; label: string; description: string }[] = [
@@ -47,6 +52,11 @@ export const ALL_PERMISSIONS: { key: PermissionKey; label: string; description: 
   { key: 'vouchers', label: 'السندات المالية', description: 'إدارة سندات القبض والصرف' },
   { key: 'purchaseOrders', label: 'أوامر الشراء', description: 'إنشاء ومتابعة أوامر الشراء من الموردين' },
   { key: 'inventoryOrders', label: 'أوامر المخزون', description: 'إدارة أوامر الاستلام والتسليم والإذنات' },
+  { key: 'assets', label: 'الأصول الثابتة', description: 'إدارة الأصول الثابتة والإهلاك السنوي' },
+  { key: 'accounts', label: 'الحسابات المالية', description: 'إدارة دليل الحسابات والشجرة المحاسبية' },
+  { key: 'journal', label: 'القيود المحاسبية', description: 'إنشاء وإدارة القيود المحاسبية المزدوجة' },
+  { key: 'settings', label: 'الإعدادات', description: 'إدارة إعدادات النظام (المدير فقط)' },
+  { key: 'sms', label: 'سجل SMS', description: 'إرسال وعرض سجل رسائل SMS' },
 ]
 
 // الصلاحيات الافتراضية حسب الدور
@@ -79,6 +89,11 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         vouchers: true,
         purchaseOrders: true,
         inventoryOrders: true,
+        assets: true,
+        accounts: true,
+        journal: true,
+        settings: false,
+        sms: true,
       }
     case 'cashier':
       // الكاشير: العمليات اليومية الأساسية فقط
@@ -104,6 +119,11 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         vouchers: false,
         purchaseOrders: false,
         inventoryOrders: false,
+        assets: false,
+        accounts: false,
+        journal: false,
+        settings: false,
+        sms: false,
       }
     default:
       return ALL_PERMISSIONS.reduce((acc, p) => ({ ...acc, [p.key]: false }), {} as Record<PermissionKey, boolean>)
