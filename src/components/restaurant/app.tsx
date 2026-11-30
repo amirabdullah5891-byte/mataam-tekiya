@@ -4,6 +4,7 @@ import { useState } from 'react'
 import {
   LayoutDashboard, Receipt, ShoppingCart, Boxes, Wallet,
   Truck, BarChart3, Users, Utensils, LogOut, Menu, ChevronLeft, Bell, QrCode, Star, Shield,
+  Clock, Ticket, Award,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -26,6 +27,9 @@ import CustomerOrders from './customer-orders'
 import CustomersManagement from './customers'
 import ReviewsManagement from './reviews'
 import AuditLogView from './audit-log'
+import Shifts from './shifts'
+import Coupons from './coupons'
+import Loyalty from './loyalty'
 import InstallPWAButton from './install-pwa'
 
 export type AppUser = {
@@ -50,6 +54,9 @@ type Tab =
   | 'customers'
   | 'reviews'
   | 'audit'
+  | 'shifts'
+  | 'coupons'
+  | 'loyalty'
 
 const NAV_SECTIONS: {
   title: string
@@ -73,6 +80,9 @@ const NAV_SECTIONS: {
     title: 'الإدارة',
     items: [
       { id: 'customers', label: 'المحافظ الرقمية', icon: <Wallet className="h-5 w-5" /> },
+      { id: 'shifts', label: 'الورديات', icon: <Clock className="h-5 w-5" /> },
+      { id: 'coupons', label: 'الكوبونات', icon: <Ticket className="h-5 w-5" /> },
+      { id: 'loyalty', label: 'نقاط الولاء', icon: <Award className="h-5 w-5" /> },
       { id: 'inventory', label: 'المخزون', icon: <Boxes className="h-5 w-5" /> },
       { id: 'suppliers', label: 'الموردون', icon: <Truck className="h-5 w-5" /> },
       { id: 'expenses', label: 'المصروفات', icon: <Wallet className="h-5 w-5" /> },
@@ -280,6 +290,9 @@ export default function AppClient({ user }: { user: AppUser }) {
             {tab === 'invoices' && <Invoices user={user} />}
             {tab === 'purchases' && <Purchases user={user} />}
             {tab === 'customers' && <CustomersManagement user={user} />}
+            {tab === 'shifts' && <Shifts user={user} />}
+            {tab === 'coupons' && <Coupons user={user} />}
+            {tab === 'loyalty' && <Loyalty user={user} />}
             {tab === 'inventory' && <Inventory user={user} />}
             {tab === 'expenses' && <Expenses user={user} />}
             {tab === 'suppliers' && <Suppliers user={user} />}

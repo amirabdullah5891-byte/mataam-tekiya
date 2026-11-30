@@ -48,6 +48,10 @@ model User {
   walletTopups       WalletTransaction[]
   acceptedOrders     CustomerOrder[]
   sessions           Session[]
+  loyaltyActions     LoyaltyPoint[]
+  createdCoupons     Coupon[]
+  couponUses         CouponRedemption[]
+  shifts             Shift[]
 }
 
 // جلسات تسجيل الدخول - بديل موثوق عن NextAuth JWT
@@ -121,27 +125,36 @@ model Invoice {
   invoiceNumber String         @unique
   customerName  String?
   customerPhone String?        // رقم هاتف الزبون
+  customerId    String?        // ربط بالزبون (لنظام الولاء)
+  customer      Customer?      @relation(fields: [customerId], references: [id])
   tableNumber   String?
   items         InvoiceItem[]
   subtotal      Float          @default(0)
   taxRate       Float          @default(0)
   taxAmount     Float          @default(0)
   discount      Float          @default(0)
+  couponId      String?        // الكوبون المطبق (إن وجد)
+  discountType  String?        // none, coupon, loyalty, manual
   total         Float          @default(0)
   paidAmount    Float          @default(0)
   change        Float          @default(0)
   paymentMethod String         @default("cash")
   status        String         @default("completed")
+  shiftId       String?        // الوردية المرتبطة
   notes         String?
   shift         String?
   cashierId     String?
   cashier       User?          @relation(fields: [cashierId], references: [id])
+  couponRedemptions CouponRedemption[]
+  loyaltyEarnings LoyaltyPoint[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
   @@index([createdAt])
   @@index([status])
   @@index([paymentMethod])
+  @@index([customerId])
+  @@index([shiftId])
 }
 
 // بنود الفاتورة
@@ -269,14 +282,22 @@ model Customer {
   phone     String             @unique // رقم الهاتف هو المعرف الرئيسي
   name      String?
   balance   Float              @default(0) // رصيد المحفظة بالجنيه
+  loyaltyPoints Int            @default(0) // نقاط الولاء الحالية
+  totalSpent Float             @default(0) // إجمالي الإنفاق (لحساب فئات الزبائن)
+  totalOrders Int              @default(0) // عدد الطلبات
+  customerTier String          @default("regular") // regular, silver, gold, platinum
   isActive  Boolean            @default(true)
   notes     String?
   orders    CustomerOrder[]
   walletTransactions WalletTransaction[]
+  loyaltyHistory LoyaltyPoint[]
+  couponRedemptions CouponRedemption[]
+  invoices  Invoice[]
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
 
   @@index([phone])
+  @@index([customerTier])
 }
 
 // معاملات المحفظة - شحن، دفع، استرجاع
@@ -367,5 +388,131 @@ model AuditLog {
   @@index([action])
   @@index([entityType])
   @@index([userId])
+  @@index([createdAt])
+}
+
+// ============ نظام الولاء - Loyalty Program ============
+// نقاط الولاء للزبائن - تُكسب مع كل فاتورة وتُستبدل بخصومات
+model LoyaltyPoint {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  points      Int      // النقاط (موجبة للكسب، سالبة للاستبدال)
+  type        String   // earn (كسب), redeem (استبدال), adjust (تسوية)
+  balanceBefore Int
+  balanceAfter  Int
+  invoiceId   String?  // الفاتورة المرتبطة (للكسب)
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id])
+  description String?
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([customerId])
+  @@index([createdAt])
+  @@index([type])
+}
+
+// ============ الكوبونات والخصومات ============
+// كوبونات خصم قابلة للاستخدام في الفواتير
+model Coupon {
+  id            String    @id @default(cuid())
+  code          String    @unique // كود الكوبون (مثل: SUMMER20)
+  description   String?
+  // نوع الخصم: percentage (نسبة مئوية) أو fixed (مبلغ ثابت)
+  discountType  String    // percentage, fixed
+  discountValue Float     // قيمة الخصم (20 = 20% أو 5000 = 5000 ج.س)
+  maxDiscount   Float?    // أقصى خصم (للنسبة المئوية)
+  minOrder      Float?    // الحد الأدنى للطلب
+  usageLimit    Int?      // عدد مرات الاستخدام الإجمالي (null = غير محدود)
+  usedCount     Int       @default(0)
+  perCustomerLimit Int?   // حد الاستخدام لكل زبون
+  // فترة الصلاحية
+  validFrom    DateTime   @default(now())
+  validUntil   DateTime?
+  isActive     Boolean    @default(true)
+  createdById  String?
+  createdBy    User?      @relation(fields: [createdById], references: [id])
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // العلاقات
+  redemptions  CouponRedemption[]
+
+  @@index([code])
+  @@index([isActive])
+  @@index([validUntil])
+}
+
+// سجل استخدام الكوبونات
+model CouponRedemption {
+  id          String   @id @default(cuid())
+  couponId    String
+  coupon      Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  discountAmount Float  // قيمة الخصم المطبق
+  usedById    String?
+  usedBy      User?    @relation(fields: [usedById], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([couponId])
+  @@index([invoiceId])
+  @@index([customerId])
+}
+
+// ============ نظام الورديات - Shifts ============
+// وردية عمل: من فتح الكاشير إلى إقفال المبيعات
+model Shift {
+  id          String    @id @default(cuid())
+  shiftNumber String    @unique // رقم الوردية (مثل: 2024-001)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  startTime   DateTime  @default(now())
+  endTime     DateTime?
+  // المبالغ المالية
+  openingCash Float     @default(0) // النقدية الافتتاحية
+  closingCash Float?    // النقدية عند الإقفال
+  expectedCash Float?   // النقدية المتوقعة (محسوبة)
+  cashDifference Float? // الفرق بين المتوقع والفعلي
+  // إحصائيات الوردية
+  totalSales   Float    @default(0)
+  totalInvoices Int     @default(0)
+  totalRefunds  Float    @default(0)
+  totalDiscounts Float  @default(0)
+  totalExpenses Float   @default(0)
+  // الحالة
+  status      String    @default("open") // open, closed, reconciled
+  notes       String?
+  closedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([startTime])
+}
+
+// ============ التنبيهات والإشعارات الداخلية ============
+// تنبيهات النظام للمستخدمين (تناقص المخزون، فواتير مستحقة، إلخ)
+model SystemAlert {
+  id          String   @id @default(cuid())
+  type        String   // low_stock, payment_due, shift_reminder, coupon_expiring, etc.
+  severity    String   @default("info") // info, warning, critical
+  title       String
+  message     String
+  entityType  String?  // inventory_item, customer, supplier, etc.
+  entityId    String?
+  isRead      Boolean  @default(false)
+  isResolved  Boolean  @default(false)
+  userId      String?  // مستخدم محدد (null = للكل)
+  createdAt   DateTime @default(now())
+  resolvedAt  DateTime?
+
+  @@index([type])
+  @@index([severity])
+  @@index([isRead])
   @@index([createdAt])
 }

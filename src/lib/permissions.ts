@@ -15,6 +15,9 @@ export type PermissionKey =
   | 'reviews'          // تقييمات الأطباق
   | 'audit'            // سجل الأحداث
   | 'menu'             // قائمة الطعام (إدارة)
+  | 'shifts'           // الورديات
+  | 'coupons'          // الكوبونات
+  | 'loyalty'          // نقاط الولاء
 
 // كل الصلاحيات المتاحة
 export const ALL_PERMISSIONS: { key: PermissionKey; label: string; description: string }[] = [
@@ -31,6 +34,9 @@ export const ALL_PERMISSIONS: { key: PermissionKey; label: string; description: 
   { key: 'audit', label: 'سجل الأحداث', description: 'عرض سجل العمليات الأمنية' },
   { key: 'menu', label: 'قائمة الطعام', description: 'إضافة وتعديل وحذف الأطباق' },
   { key: 'users', label: 'المستخدمون', description: 'إدارة حسابات المستخدمين (المدير فقط)' },
+  { key: 'shifts', label: 'الورديات', description: 'إدارة ورديات الكاشير (فتح/إقفال)' },
+  { key: 'coupons', label: 'الكوبونات', description: 'إدارة كوبونات الخصم' },
+  { key: 'loyalty', label: 'نقاط الولاء', description: 'إدارة نقاط الولاء للزبائن' },
 ]
 
 // الصلاحيات الافتراضية حسب الدور
@@ -55,6 +61,9 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         audit: true,
         menu: true,
         users: false,
+        shifts: true,
+        coupons: true,
+        loyalty: true,
       }
     case 'cashier':
       // الكاشير: العمليات اليومية فقط
@@ -72,6 +81,9 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         audit: false,
         menu: false,
         users: false,
+        shifts: true,
+        coupons: true,
+        loyalty: true,
       }
     default:
       return ALL_PERMISSIONS.reduce((acc, p) => ({ ...acc, [p.key]: false }), {} as Record<PermissionKey, boolean>)

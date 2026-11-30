@@ -102,6 +102,9 @@ export async function POST(request: NextRequest) {
       paymentMethod = 'cash',
       notes,
       shift,
+      customerId = null,
+      couponId = null,
+      shiftId = null,
     } = body
 
     if (!items || !Array.isArray(items) || items.length === 0) {
@@ -140,6 +143,9 @@ export async function POST(request: NextRequest) {
         invoiceNumber,
         customerName: customerName?.trim() || null,
         customerPhone: customerPhone?.trim() || null,
+        customerId: customerId || null,
+        couponId: couponId || null,
+        discountType: couponId ? 'coupon' : (Number(discount) > 0 ? 'manual' : 'none'),
         tableNumber: tableNumber?.trim() || null,
         subtotal,
         taxRate: Number(taxRate) || 0,
@@ -152,11 +158,71 @@ export async function POST(request: NextRequest) {
         status: 'completed',
         notes: notes?.trim() || null,
         shift: shift || null,
+        shiftId: shiftId || null,
         cashierId: user.id,
         items: { create: invoiceItemsData },
       },
       include: { items: true },
     })
+
+    // ============ نظام الولاء: كسب نقاط تلقائي ============
+    if (customerId) {
+      // كل 1000 ج.س = 1 نقطة (قابلة للتغيير)
+      const pointsEarned = Math.floor(total / 1000)
+
+      if (pointsEarned > 0) {
+        const customer = await db.customer.findUnique({ where: { id: customerId } })
+        if (customer) {
+          const balanceBefore = customer.loyaltyPoints
+          const balanceAfter = balanceBefore + pointsEarned
+
+          await db.loyaltyPoint.create({
+            data: {
+              customerId,
+              points: pointsEarned,
+              type: 'earn',
+              balanceBefore,
+              balanceAfter,
+              invoiceId: invoice.id,
+              description: `نقاط مكتسبة من فاتورة ${invoiceNumber}`,
+              createdById: user.id,
+            },
+          })
+
+          // تحديث رصيد الزبون والإحصائيات
+          const newTotalSpent = customer.totalSpent + total
+          const newTier = getCustomerTier(newTotalSpent)
+          await db.customer.update({
+            where: { id: customerId },
+            data: {
+              loyaltyPoints: balanceAfter,
+              totalSpent: newTotalSpent,
+              totalOrders: { increment: 1 },
+              customerTier: newTier,
+            },
+          })
+        }
+      }
+    }
+
+    // ============ استخدام الكوبون: زيادة عداد الاستخدام ============
+    if (couponId) {
+      await db.coupon.update({
+        where: { id: couponId },
+        data: { usedCount: { increment: 1 } },
+      })
+
+      // تسجيل استخدام الكوبون
+      await db.couponRedemption.create({
+        data: {
+          couponId,
+          invoiceId: invoice.id,
+          customerId: customerId || null,
+          discountAmount: Number(discount) || 0,
+          usedById: user.id,
+        },
+      })
+    }
 
     // تسجيل إنشاء الفاتورة في سجل الأحداث
     await logAudit({
@@ -173,4 +239,12 @@ export async function POST(request: NextRequest) {
     console.error('Error creating invoice:', error)
     return NextResponse.json({ error: 'فشل في إنشاء الفاتورة' }, { status: 500 })
   }
+}
+
+// حساب فئة الزبون بناءً على الإنفاق الكلي
+function getCustomerTier(totalSpent: number): string {
+  if (totalSpent >= 500000) return 'platinum'   // 500,000+ ج.س
+  if (totalSpent >= 200000) return 'gold'       // 200,000+ ج.س
+  if (totalSpent >= 50000) return 'silver'      // 50,000+ ج.س
+  return 'regular'
 }
