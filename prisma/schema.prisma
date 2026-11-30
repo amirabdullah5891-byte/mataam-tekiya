@@ -58,6 +58,9 @@ model User {
   vouchers           PaymentVoucher[]
   purchaseOrders     PurchaseOrder[]
   inventoryOrders    InventoryOrder[]
+  assets             Asset[]
+  journalEntries     JournalEntry[]
+  settingUpdates     SystemSetting[]
 }
 
 // جلسات تسجيل الدخول - بديل موثوق عن NextAuth JWT
@@ -772,4 +775,165 @@ model InventoryOrderItem {
 
   @@index([inventoryOrderId])
   @@index([inventoryItemId])
+}
+
+// ============ الأصول الثابتة - Fixed Assets ============
+// أصول المطعم: معدات، أثاث، مركبات، عقار
+model Asset {
+  id            String    @id @default(cuid())
+  assetCode     String    @unique // كود الأصل (AST-001)
+  name          String    // اسم الأصل
+  category      String    // equipment (معدات), furniture (أثاث), vehicle (مركبة), property (عقار), electronics (إلكترونيات), other
+  description   String?
+  // القيمة المالية
+  purchaseCost  Float     // تكلفة الشراء
+  currentValue  Float     // القيمة الحالية
+  salvageValue  Float     @default(0) // القيمة المتبقية بعد الإهلاك
+  // الإهلاك
+  depreciationMethod String @default("straight_line") // straight_line, declining
+  usefulYears   Int       // العمر الإنتاجي بالسنوات
+  annualDepreciation Float @default(0) // الإهلاك السنوي
+  accumulatedDepreciation Float @default(0) // الإهلاك المتراكم
+  // التواريخ
+  purchaseDate  DateTime
+  startDate     DateTime  @default(now()) // تاريخ بدء الاستخدام
+  disposalDate  DateTime? // تاريخ التخلص
+  // الموقع والمسؤول
+  location      String?   // مكان الأصل
+  assignedTo    String?   // المسؤول عن الأصل
+  // الحالة
+  status        String    @default("active") // active, maintenance, disposed, sold
+  notes         String?
+  createdById   String?
+  createdBy     User?     @relation(fields: [createdById], references: [id])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  depreciationHistory AssetDepreciation[]
+
+  @@index([category])
+  @@index([status])
+  @@index([assetCode])
+}
+
+// سجل الإهلاك السنوي
+model AssetDepreciation {
+  id          String   @id @default(cuid())
+  assetId     String
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  year        Int      // السنة المالية
+  amount      Float    // مبلغ الإهلاك
+  bookValue   Float    // القيمة الدفترية بعد الإهلاك
+  date        DateTime @default(now())
+  notes       String?
+
+  @@index([assetId])
+  @@index([year])
+}
+
+// ============ الحسابات المالية - Accounts ============
+// حسابات المطعم: أصول، خصوم، إيرادات، مصروفات
+model Account {
+  id          String    @id @default(cuid())
+  code        String    @unique // كود الحساب (1000, 1100, إلخ)
+  name        String    // اسم الحساب
+  type        String    // asset (أصول), liability (خصوم), equity (حقوق ملكية), revenue (إيرادات), expense (مصروفات)
+  subtype     String?   // current_assets, fixed_assets, current_liabilities, etc.
+  // الرصيد
+  balance     Float     @default(0)
+  // العلاقة
+  parentId    String?   // الحساب الأب (للحسابات الفرعية)
+  parent      Account?  @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children    Account[] @relation("AccountHierarchy")
+  // الحالة
+  isActive    Boolean   @default(true)
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  entries     JournalEntry[]
+  lines       JournalEntryLine[]
+
+  @@index([type])
+  @@index([code])
+  @@index([parentId])
+}
+
+// القيود المحاسبية - Journal Entries
+model JournalEntry {
+  id          String    @id @default(cuid())
+  entryNumber String    @unique // رقم القيد (JE-2024-001)
+  date        DateTime  @default(now())
+  description String
+  reference   String?   // مرجع (فاتورة، سند، إلخ)
+  // المبالغ
+  totalDebit  Float     @default(0) // مجموع المدين
+  totalCredit Float     @default(0) // مجموع الدائن
+  // الحالة
+  status      String    @default("posted") // draft, posted, reversed
+  isReversed  Boolean   @default(false)
+  reversedById String?
+  // العلاقات
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+
+  lines       JournalEntryLine[]
+  accounts    Account[]
+
+  @@index([date])
+  @@index([entryNumber])
+  @@index([status])
+}
+
+// بنود القيد المحاسبي
+model JournalEntryLine {
+  id          String    @id @default(cuid())
+  entryId     String
+  entry       JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId   String
+  account     Account   @relation(fields: [accountId], references: [id])
+  debit       Float     @default(0)  // مدين
+  credit      Float     @default(0)  // دائن
+  description String?
+
+  @@index([entryId])
+  @@index([accountId])
+}
+
+// ============ إعدادات النظام - System Settings ============
+// إعدادات عامة: سعر الصرف، SMS، إلخ
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique // مفتاح الإعداد
+  value       String   // القيمة
+  category    String   // currency, sms, general, etc.
+  description String?
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id])
+
+  @@index([category])
+  @@index([key])
+}
+
+// ============ سجل رسائل SMS ============
+model SmsLog {
+  id          String   @id @default(cuid())
+  to          String   // رقم الهاتف
+  message     String   // نص الرسالة
+  type        String   // order_status, marketing, otp, etc.
+  reference   String?  // رقم الطلب المرتبط
+  status      String   @default("pending") // pending, sent, failed, delivered
+  provider    String?  // اسم المزود (twilio, brqsms, etc.)
+  messageId   String?  // معرف الرسالة من المزود
+  cost        Float?   // تكلفة الرسالة
+  error       String?  // رسالة الخطأ
+  sentAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([to])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
 }
