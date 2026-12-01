@@ -41,6 +41,7 @@ import Accounts from './accounts'
 import Journal from './journal'
 import SettingsPage from './settings'
 import SmsManagement from './sms'
+import CashierPOS from './cashier-pos'
 import InstallPWAButton from './install-pwa'
 
 export type AppUser = {
@@ -292,6 +293,39 @@ export default function AppClient({ user }: { user: AppUser }) {
     tab,
     onSelectTab: handleSelectTab,
     onSignOut: handleSignOut,
+  }
+
+  // ============ وضع الكاشير: واجهة مخصصة فقط ============
+  // الكاشير يرى فقط واجهة POS (إنشاء الطلبات + المحاسبة + متابعة الطلبات)
+  if (user.role === 'cashier') {
+    return (
+      <div className="min-h-screen bg-background">
+        {/* رأس علوي بسيط */}
+        <header className="sticky top-0 z-30 border-b bg-card/90 backdrop-blur-md">
+          <div className="flex items-center justify-between p-3 max-w-7xl mx-auto">
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">
+                {user.name.charAt(0)}
+              </div>
+              <div>
+                <p className="text-sm font-bold leading-tight">{RESTAURANT_INFO.name}</p>
+                <p className="text-xs text-muted-foreground">{user.name} • كاشير</p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={handleSignOut}>
+              <LogOut className="h-4 w-4 ml-1" /> خروج
+            </Button>
+          </div>
+        </header>
+
+        <main className="p-4 lg:p-6">
+          <div className="max-w-7xl mx-auto">
+            <CashierPOS user={user} />
+          </div>
+        </main>
+        <InstallPWAButton />
+      </div>
+    )
   }
 
   return (
