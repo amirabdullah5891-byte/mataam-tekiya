@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const validRoles = ['admin', 'manager', 'cashier']
+    const validRoles = ['admin', 'manager', 'cashier', 'kitchen']
     if (role && !validRoles.includes(role)) {
       return NextResponse.json({ error: 'دور غير صالح' }, { status: 400 })
     }

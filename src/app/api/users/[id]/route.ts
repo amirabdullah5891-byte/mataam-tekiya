@@ -51,7 +51,7 @@ export async function PUT(
       data.password = hashPassword(password)
     }
     if (role !== undefined) {
-      const validRoles = ['admin', 'manager', 'cashier']
+      const validRoles = ['admin', 'manager', 'cashier', 'kitchen']
       if (!validRoles.includes(role)) {
         return NextResponse.json({ error: 'دور غير صالح' }, { status: 400 })
       }
