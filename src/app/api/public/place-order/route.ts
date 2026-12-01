@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { checkRateLimit, rateLimitResponse, getRateLimitIdentifier } from '@/lib/rate-limit'
+import { getSessionUser } from '@/lib/session'
 
 // توليد رقم طلب تسلسلي ORD-YYYYMMDD-XXX
 async function generateOrderNumber(): Promise<string> {
@@ -47,11 +48,41 @@ export async function POST(request: NextRequest) {
       waiterName, // اسم الويتر/الكاشير
       address, // عنوان التوصيل للسفري
       cashierCode, // كود الكاشير المسؤول عن الطلب (يدخله الزبون)
+      orderSource: requestedSource, // 'cashier' إذا أُنشئ الطلب من POS الكاشير
     } = body
 
-    // التحقق من كود الكاشير إن وُجد
+    // التحقق من مصدر الطلب:
+    // - 'cashier' يتطلب جلسة كاشير مسجّلة
+    // - الافتراضي 'customer' للزبائن
+    let orderSource: 'customer' | 'cashier' = 'customer'
     let cashierUser = null
-    if (cashierCode) {
+
+    if (requestedSource === 'cashier') {
+      // التحقق من جلسة الكاشير
+      const sessionUser = await getSessionUser(request)
+      if (!sessionUser || sessionUser.role !== 'cashier' || !sessionUser.cashierCode) {
+        return NextResponse.json(
+          { error: 'يجب تسجيل الدخول ككاشير لإنشاء طلب من POS' },
+          { status: 403 }
+        )
+      }
+      cashierUser = await db.user.findFirst({
+        where: {
+          cashierCode: sessionUser.cashierCode,
+          role: 'cashier',
+          isActive: true,
+        },
+        select: { id: true, name: true, cashierCode: true },
+      })
+      if (!cashierUser) {
+        return NextResponse.json(
+          { error: 'حساب الكاشير غير نشط' },
+          { status: 403 }
+        )
+      }
+      orderSource = 'cashier'
+    } else if (cashierCode) {
+      // طلب زبون مع تحديد كود الكاشير
       cashierUser = await db.user.findFirst({
         where: {
           cashierCode: cashierCode.trim().toUpperCase(),
@@ -186,6 +217,7 @@ export async function POST(request: NextRequest) {
           address: address?.trim() || null,
           itemCount,
           cashierCode: cashierUser?.cashierCode || null,
+          orderSource, // 'customer' للزبون، 'cashier' للكاشير
           items: { create: orderItemsData },
         },
         include: { items: true },

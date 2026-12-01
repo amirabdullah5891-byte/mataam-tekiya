@@ -1015,6 +1015,11 @@ export default function MenuPage() {
         return
       }
     }
+    // التحقق من اختيار كود الكاشير
+    if (availableCashiers.length > 0 && !cashierCode.trim()) {
+      toast.error(lang === 'ar' ? 'يجب اختيار كود الكاشير المسؤول' : 'Please select a cashier code')
+      return
+    }
     setSubmitting(true)
     try {
       const res = await fetch('/api/public/place-order', {
@@ -1044,6 +1049,7 @@ export default function MenuPage() {
       setCheckoutOpen(false)
       setCustomerName(''); setTableNumber(''); setNotes('')
       setWaiterName(''); setAddress('')
+      setCashierCode('')
       setPaymentMethod('cash')
       setOrderType('dine_in')
       setTipPercent(0); setCustomTip(''); setWalletPin('')
@@ -1750,7 +1756,7 @@ export default function MenuPage() {
 
             <Button
               onClick={handleSubmitOrder}
-              disabled={submitting || !customerPhone.trim()}
+              disabled={submitting}
               className="w-full"
               size="lg"
             >

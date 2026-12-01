@@ -406,6 +406,8 @@ model CustomerOrder {
   itemCount       Int                 @default(0) // إجمالي عدد الأطباق (للسفري)
   // كود الكاشير المسؤول عن الطلب (يدخله الزبون عند الطلب من المنيو)
   cashierCode     String?             // يربط الطلب بالكاشير المسؤول
+  // مصدر الطلب: customer (من الزبون عبر المنيو), cashier (أنشأه الكاشير من POS)
+  orderSource     String              @default("customer")
   acceptedById    String?
   acceptedBy      User?               @relation(fields: [acceptedById], references: [id])
   acceptedAt      DateTime?
