@@ -36,6 +36,7 @@ import { toast } from 'sonner'
 import { formatCurrency } from '@/lib/format'
 import { RESTAURANT_INFO } from '@/lib/restaurant'
 import { getDishImage, getCategoryIcon, getCategoryColor } from '@/lib/dish-images'
+import { playSound } from '@/lib/sounds'
 
 // ============================================================
 //                    الأنواع (Types)
@@ -595,6 +596,7 @@ export default function MenuPage() {
   const [trackOrders, setTrackOrders] = useState<TrackedOrder[]>([])
   const [trackLoading, setTrackLoading] = useState(false)
   const [trackError, setTrackError] = useState<string | null>(null)
+  const [lastTrackStatuses, setLastTrackStatuses] = useState<Record<string, string>>({})
   const [rateOrderNumber, setRateOrderNumber] = useState<string | null>(null)
   const [rateOrderValue, setRateOrderValue] = useState(5)
   const [rateOrderFeedback, setRateOrderFeedback] = useState('')
@@ -906,7 +908,35 @@ export default function MenuPage() {
       const res = await fetch(`/api/public/order-tracking?phone=${encodeURIComponent(trackPhone.trim())}`)
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'فشل في جلب الطلبات')
-      setTrackOrders(json.orders || [])
+      const newOrders = json.orders || []
+
+      // كشف تغيرات الحالة وتشغيل النغمات المناسبة
+      const newStatuses: Record<string, string> = {}
+      for (const order of newOrders) {
+        newStatuses[order.orderNumber] = order.status
+        const oldStatus = lastTrackStatuses[order.orderNumber]
+        if (oldStatus && oldStatus !== order.status) {
+          // الحالة تغيرت - شغل النغمة المناسبة
+          if (order.status === 'confirmed') {
+            playSound('order_confirmed')
+            toast.success(`🔔 تم تأكيد طلبك ${order.orderNumber}!`, { duration: 5000 })
+          } else if (order.status === 'preparing') {
+            playSound('order_preparing')
+            toast.info(`🍳 طلبك ${order.orderNumber} قيد التحضير الآن`, { duration: 5000 })
+          } else if (order.status === 'ready') {
+            playSound('order_ready')
+            toast.success(`✅ طلبك ${order.orderNumber} جاهز للاستلام!`, { duration: 6000 })
+          } else if (order.status === 'completed') {
+            playSound('order_completed')
+            toast.success(`🎉 تم تسليم طلبك ${order.orderNumber}. شكراً لك!`, { duration: 6000 })
+          } else if (order.status === 'cancelled') {
+            playSound('order_cancelled')
+            toast.error(`❌ تم إلغاء طلبك ${order.orderNumber}`, { duration: 5000 })
+          }
+        }
+      }
+      setLastTrackStatuses(newStatuses)
+      setTrackOrders(newOrders)
     } catch (e: any) {
       setTrackError(e.message)
       setTrackOrders([])
@@ -914,6 +944,16 @@ export default function MenuPage() {
       setTrackLoading(false)
     }
   }
+
+  // تحديث تلقائي للطلبات المتتبعة كل 15 ثانية (إذا كان الـ dialog مفتوحاً)
+  useEffect(() => {
+    if (!trackOpen || !trackPhone.trim()) return
+    const interval = setInterval(() => {
+      fetchTrackedOrders()
+    }, 15000)
+    return () => clearInterval(interval)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackOpen, trackPhone])
 
   const submitOrderRating = async () => {
     if (!rateOrderNumber) return

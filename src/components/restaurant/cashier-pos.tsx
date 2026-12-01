@@ -342,7 +342,7 @@ export default function CashierPOS({ user }: { user: AppUser }) {
     if (!payOrder) return
 
     try {
-      // إذا الدفع نقد، فقط نحدّث paymentStatus
+      // محاسبة الطلب: تحديث الحالة + paymentStatus
       const res = await apiFetch(`/api/customer-orders/${payOrder.id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -356,11 +356,68 @@ export default function CashierPOS({ user }: { user: AppUser }) {
         toast.error(json.error || 'فشلت المحاسبة')
         return
       }
-      toast.success(`تمت محاسبة الطلب ${payOrder.orderNumber} بنجاح`)
+
+      // تشغيل نغمة استلام الدفع
+      try {
+        const { playSound } = await import('@/lib/sounds')
+        playSound('payment_received')
+      } catch {}
+
+      toast.success(`✅ تمت محاسبة الطلب ${payOrder.orderNumber} بنجاح`)
       setPayOrder(null)
       fetchOrders()
     } catch {
       toast.error('خطأ في الاتصال')
+    }
+  }
+
+  // استخراج فاتورة للطلب (الكاشير فقط)
+  const printInvoice = async (order: CustomerOrder) => {
+    try {
+      // محاولة إيجاد فاتورة مرتبطة بالطلب
+      const res = await apiFetch(`/api/invoices?limit=100&search=${order.orderNumber}`)
+      const json = await res.json()
+      let invoice = json.invoices?.find((inv: any) =>
+        inv.notes?.includes(order.orderNumber)
+      )
+
+      // إذا لم توجد فاتورة، أنشئ واحدة من الطلب
+      if (!invoice) {
+        const createRes = await apiFetch('/api/invoices', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerName: order.customerName,
+            customerPhone: order.customerPhone,
+            tableNumber: order.tableNumber,
+            items: order.items.map(it => ({
+              menuItemId: null,
+              name: it.name,
+              quantity: it.quantity,
+              price: it.price,
+            })),
+            taxRate: 0,
+            discount: 0,
+            paidAmount: order.total,
+            paymentMethod: order.paymentMethod,
+            notes: `فاتورة من طلب ${order.orderNumber}`,
+            shift: user.name,
+          }),
+        })
+        const createJson = await createRes.json()
+        if (createRes.ok && createJson.invoiceNumber) {
+          invoice = createJson
+        } else {
+          toast.error(createJson.error || 'فشل إنشاء الفاتورة')
+          return
+        }
+      }
+
+      // فتح صفحة طباعة الفاتورة
+      window.open(`/api/invoices/${invoice.id}/print`, '_blank')
+      toast.success(`🖨️ تم استخراج الفاتورة ${invoice.invoiceNumber}`)
+    } catch (e) {
+      toast.error('فشل استخراج الفاتورة')
     }
   }
 
@@ -659,6 +716,15 @@ export default function CashierPOS({ user }: { user: AppUser }) {
                       <Button size="sm" variant="outline" onClick={() => setViewOrder(order)}>
                         <Eye className="h-4 w-4" />
                       </Button>
+                      {/* زر استخراج الفاتورة - للكاشير فقط */}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => printInvoice(order)}
+                        title="استخراج فاتورة"
+                      >
+                        <Receipt className="h-4 w-4" />
+                      </Button>
                       {order.status !== 'completed' && order.status !== 'cancelled' && (
                         <Button
                           size="sm"
@@ -941,32 +1007,52 @@ export default function CashierPOS({ user }: { user: AppUser }) {
                 </div>
               </div>
 
-              {/* أزرار تحديث الحالة */}
+              {/* أزرار الكاشير: تأكيد الاستلام + محاسبة فقط */}
               {viewOrder.status !== 'completed' && viewOrder.status !== 'cancelled' && (
-                <div className="flex gap-1 flex-wrap">
-                  {viewOrder.status === 'pending' && (
-                    <Button size="sm" onClick={() => updateOrderStatus(viewOrder.id, 'confirmed')}>
-                      <CheckCircle2 className="h-4 w-4 ml-1" /> تأكيد
+                <div className="space-y-2">
+                  <div className="flex gap-2 flex-wrap">
+                    {/* الكاشير يؤكد الاستلام فقط (pending → confirmed) */}
+                    {viewOrder.status === 'pending' && (
+                      <Button
+                        size="sm"
+                        className="bg-blue-500 hover:bg-blue-600"
+                        onClick={() => updateOrderStatus(viewOrder.id, 'confirmed')}
+                      >
+                        <CheckCircle2 className="h-4 w-4 ml-1" /> تأكيد استلام الطلب
+                      </Button>
+                    )}
+
+                    {/* المحاسبة - يستطيع المحاسبة في أي مرحلة */}
+                    <Button
+                      size="sm"
+                      className="bg-green-600 hover:bg-green-700"
+                      onClick={() => {
+                        setViewOrder(null)
+                        setPayOrder(viewOrder)
+                      }}
+                    >
+                      <DollarSign className="h-4 w-4 ml-1" /> محاسبة الزبون
                     </Button>
-                  )}
-                  {viewOrder.status === 'confirmed' && (
-                    <Button size="sm" onClick={() => updateOrderStatus(viewOrder.id, 'preparing')}>
-                      <ChefHat className="h-4 w-4 ml-1" /> بدء التحضير
-                    </Button>
-                  )}
-                  {viewOrder.status === 'preparing' && (
-                    <Button size="sm" onClick={() => updateOrderStatus(viewOrder.id, 'ready')}>
-                      <Package className="h-4 w-4 ml-1" /> جاهز
-                    </Button>
-                  )}
-                  {viewOrder.status === 'ready' && (
-                    <Button size="sm" onClick={() => updateOrderStatus(viewOrder.id, 'completed')}>
-                      <CheckCircle2 className="h-4 w-4 ml-1" /> إكمال
-                    </Button>
-                  )}
-                  <Button size="sm" variant="destructive" onClick={() => updateOrderStatus(viewOrder.id, 'cancelled')}>
-                    <X className="h-4 w-4 ml-1" /> إلغاء
-                  </Button>
+
+                    {/* زر إلغاء - فقط للطلبات pending */}
+                    {viewOrder.status === 'pending' && (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => updateOrderStatus(viewOrder.id, 'cancelled')}
+                      >
+                        <X className="h-4 w-4 ml-1" /> إلغاء الطلب
+                      </Button>
+                    )}
+                  </div>
+
+                  {/* توضيح صلاحيات الكاشير */}
+                  <div className="text-xs text-muted-foreground bg-muted/50 p-2 rounded">
+                    ℹ️ صلاحيات الكاشير: تأكيد الاستلام + المحاسبة فقط.
+                    {viewOrder.status === 'confirmed' && ' الطلب في غرفة المناولة (قيد التحضير).'}
+                    {viewOrder.status === 'preparing' && ' الطلب قيد التحضير في المطبخ.'}
+                    {viewOrder.status === 'ready' && ' الطلب جاهز للتقديم! يمكن محاسبته الآن.'}
+                  </div>
                 </div>
               )}
             </div>

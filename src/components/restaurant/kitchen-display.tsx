@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import {
   Loader2, Clock, ChefHat, Package, CheckCircle2, Bell,
-  RefreshCw, X, AlertCircle, Utensils, Volume2,
+  RefreshCw, X, AlertCircle, Utensils, Volume2, VolumeX,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,7 @@ import {
 import { toast } from 'sonner'
 import { apiFetch } from '@/lib/api-client'
 import { formatDateTime } from '@/lib/format'
+import { playSound, playRingtone, enableSound } from '@/lib/sounds'
 import type { AppUser } from './app'
 
 type OrderItem = {
@@ -74,7 +75,10 @@ export default function KitchenDisplay({ user }: { user: AppUser }) {
   const [filter, setFilter] = useState<'active' | 'all'>('active')
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [lastOrderCount, setLastOrderCount] = useState(0)
+  const [lastOrderIds, setLastOrderIds] = useState<Set<string>>(new Set())
   const [refreshing, setRefreshing] = useState(false)
+  const [newOrdersBadge, setNewOrdersBadge] = useState(0)
+  const prevSoundRef = useRef(true)
 
   const fetchOrders = useCallback(async () => {
     setRefreshing(true)
@@ -85,11 +89,29 @@ export default function KitchenDisplay({ user }: { user: AppUser }) {
       const json = await res.json()
       const newOrders = json.orders || []
 
-      // تنبيه صوتي للطلبات الجديدة
-      if (soundEnabled && newOrders.length > lastOrderCount && lastOrderCount > 0) {
-        playNotificationSound()
-        toast.info(`🔔 طلب جديد! (${newOrders.length - lastOrderCount})`)
+      // كشف الطلبات الجديدة (التي لم تكن موجودة من قبل)
+      const currentIds = new Set(newOrders.map((o: KitchenOrder) => o.id))
+      const newPendingOrders = newOrders.filter((o: KitchenOrder) =>
+        o.status === 'pending' && !lastOrderIds.has(o.id)
+      )
+
+      // تنبيه صوتي للطلبات الجديدة (الحالة pending فقط)
+      if (soundEnabled && newPendingOrders.length > 0 && lastOrderIds.size > 0) {
+        // تشغيل رنين متكرر للطلب الجديد
+        playRingtone(3, 400)
+        toast.info(`🔔 طلب جديد! (${newPendingOrders.length})`, {
+          duration: 5000,
+        })
+        setNewOrdersBadge(prev => prev + newPendingOrders.length)
       }
+
+      // تنبيه للطلبات التي انتقلت لحالة "جاهز" (للمطعم)
+      const readyOrders = newOrders.filter((o: KitchenOrder) =>
+        o.status === 'ready' && lastOrderIds.has(o.id)
+      )
+      // لا نحتاج لتنبيه هنا لأن المناول هو من يضعه جاهز
+
+      setLastOrderIds(currentIds)
       setLastOrderCount(newOrders.length)
       setOrders(newOrders)
     } catch {
@@ -98,7 +120,7 @@ export default function KitchenDisplay({ user }: { user: AppUser }) {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [filter, soundEnabled, lastOrderCount])
+  }, [filter, soundEnabled, lastOrderIds])
 
   useEffect(() => {
     fetchOrders()
@@ -107,21 +129,36 @@ export default function KitchenDisplay({ user }: { user: AppUser }) {
     return () => clearInterval(interval)
   }, [fetchOrders])
 
-  // تنبيه صوتي بسيط
-  const playNotificationSound = () => {
-    try {
-      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)()
-      const oscillator = audioContext.createOscillator()
-      const gainNode = audioContext.createGain()
-      oscillator.connect(gainNode)
-      gainNode.connect(audioContext.destination)
-      oscillator.frequency.value = 800
-      oscillator.type = 'sine'
-      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime)
-      gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5)
-      oscillator.start()
-      oscillator.stop(audioContext.currentTime + 0.5)
-    } catch {}
+  // تفعيل الصوت عند أول تفاعل (سياسة المتصفحات)
+  useEffect(() => {
+    const handleFirstInteraction = () => {
+      enableSound()
+      // تشغيل صوت تأكيد تفعيل الصوت
+      playSound('success')
+    }
+    window.addEventListener('click', handleFirstInteraction, { once: true })
+    window.addEventListener('keydown', handleFirstInteraction, { once: true })
+    return () => {
+      window.removeEventListener('click', handleFirstInteraction)
+      window.removeEventListener('keydown', handleFirstInteraction)
+    }
+  }, [])
+
+  // إعادة تعيين شارة الطلبات الجديدة عند النقر عليها
+  const handleNewOrdersBadgeClick = () => {
+    setNewOrdersBadge(0)
+  }
+
+  const toggleSound = () => {
+    const newEnabled = !soundEnabled
+    setSoundEnabled(newEnabled)
+    if (newEnabled) {
+      enableSound()
+      playSound('success')
+      toast.success('🔊 تم تفعيل التنبيهات الصوتية')
+    } else {
+      toast.info('🔇 تم كتم التنبيهات الصوتية')
+    }
   }
 
   const updateStatus = async (orderId: string, newStatus: string) => {
@@ -134,14 +171,30 @@ export default function KitchenDisplay({ user }: { user: AppUser }) {
       const json = await res.json()
       if (!res.ok) {
         toast.error(json.error || 'فشل تحديث الحالة')
+        playSound('error')
         return
       }
+
+      // تشغيل أصوات حسب الحالة الجديدة
+      if (newStatus === 'confirmed') {
+        playSound('order_confirmed')
+      } else if (newStatus === 'preparing') {
+        playSound('order_preparing')
+      } else if (newStatus === 'ready') {
+        playSound('order_ready')
+      } else if (newStatus === 'completed') {
+        playSound('order_completed')
+      } else if (newStatus === 'cancelled') {
+        playSound('order_cancelled')
+      }
+
       toast.success(`تم تحديث الطلب إلى: ${STATUS_CONFIG[newStatus as keyof typeof STATUS_CONFIG]?.label}`)
 
       // تحديث القائمة محلياً
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o))
     } catch {
       toast.error('خطأ في الاتصال')
+      playSound('error')
     }
   }
 
@@ -185,10 +238,15 @@ export default function KitchenDisplay({ user }: { user: AppUser }) {
           <Button
             variant={soundEnabled ? 'default' : 'outline'}
             size="sm"
-            onClick={() => setSoundEnabled(!soundEnabled)}
+            onClick={toggleSound}
           >
-            <Volume2 className="h-4 w-4 ml-1" />
+            {soundEnabled ? <Volume2 className="h-4 w-4 ml-1" /> : <VolumeX className="h-4 w-4 ml-1" />}
             {soundEnabled ? 'الصوت مفعّل' : 'الصوت مغلق'}
+            {newOrdersBadge > 0 && (
+              <Badge className="ml-2 bg-red-600 text-white animate-pulse" onClick={handleNewOrdersBadgeClick}>
+                {newOrdersBadge} جديد
+              </Badge>
+            )}
           </Button>
           <Button
             variant={filter === 'active' ? 'default' : 'outline'}
