@@ -32,11 +32,12 @@ model User {
   username    String   @unique
   password    String   // مشفرة باستخدام scrypt
   name        String
-  role        String   @default("cashier") // admin, manager, cashier
+  role        String   @default("cashier") // admin, manager, cashier, kitchen
   jobTitle    String?  // المسمى الوظيفي (مدير عام، محاسب، كاشير، ويتر، شيف، إلخ)
+  // كود الكاشير - يستخدمه الزبون عند الطلب من المنيو لتحديد الكاشير المسؤول
+  cashierCode String?  @unique // كود فريد مثل: C001, C002
   isActive    Boolean  @default(true)
   // الصلاحيات التفصيلية (JSON string)
-  // مثال: {"invoices":true,"purchases":true,"inventory":false,"expenses":false,"suppliers":false,"reports":true,"users":false,"customerOrders":true,"customers":true,"reviews":false,"audit":false,"menu":false}
   permissions String?
   lastLogin   DateTime?
   createdAt   DateTime @default(now())
@@ -403,6 +404,8 @@ model CustomerOrder {
   waiterName      String?             // اسم الويتر/الكاشير معد الطلب
   address         String?             // عنوان التوصيل (للطلبات السفرية)
   itemCount       Int                 @default(0) // إجمالي عدد الأطباق (للسفري)
+  // كود الكاشير المسؤول عن الطلب (يدخله الزبون عند الطلب من المنيو)
+  cashierCode     String?             // يربط الطلب بالكاشير المسؤول
   acceptedById    String?
   acceptedBy      User?               @relation(fields: [acceptedById], references: [id])
   acceptedAt      DateTime?

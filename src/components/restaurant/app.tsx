@@ -51,7 +51,9 @@ export type AppUser = {
   name: string
   role: string
   jobTitle: string | null
+  cashierCode: string | null
   permissions: Record<string, boolean>
+  lastLogin: string | null
 }
 
 type Tab =
@@ -298,7 +300,7 @@ export default function AppClient({ user }: { user: AppUser }) {
   }
 
   // ============ وضع الكاشير: واجهة مخصصة فقط ============
-  // الكاشير يرى فقط واجهة POS (إنشاء الطلبات + المحاسبة + متابعة الطلبات)
+  // الكاشير يستلم الدفع ويتابع الطلبات (لا يُنشئ طلبات)
   if (user.role === 'cashier') {
     return (
       <div className="min-h-screen bg-background">
@@ -311,7 +313,12 @@ export default function AppClient({ user }: { user: AppUser }) {
               </div>
               <div>
                 <p className="text-sm font-bold leading-tight">{RESTAURANT_INFO.name}</p>
-                <p className="text-xs text-muted-foreground">{user.name} • كاشير</p>
+                <p className="text-xs text-muted-foreground">
+                  {user.name} • كاشير
+                  {user.cashierCode && (
+                    <span className="font-mono text-primary font-bold"> ({user.cashierCode})</span>
+                  )}
+                </p>
               </div>
             </div>
             <Button variant="outline" size="sm" onClick={handleSignOut}>

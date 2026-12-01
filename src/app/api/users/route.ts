@@ -74,6 +74,22 @@ export async function POST(request: NextRequest) {
       ? serializePermissions(permissions)
       : serializePermissions(getDefaultPermissions(userRole))
 
+    // توليد كود الكاشير تلقائياً للكاشيرات (C001, C002, ...)
+    let generatedCashierCode = null
+    if (userRole === 'cashier') {
+      const lastCashier = await db.user.findFirst({
+        where: { role: 'cashier', cashierCode: { not: null } },
+        orderBy: { cashierCode: 'desc' },
+        select: { cashierCode: true },
+      })
+      let nextNum = 1
+      if (lastCashier?.cashierCode) {
+        const match = lastCashier.cashierCode.match(/C(\d+)/)
+        if (match) nextNum = parseInt(match[1]) + 1
+      }
+      generatedCashierCode = `C${String(nextNum).padStart(3, '0')}`
+    }
+
     const newUser = await db.user.create({
       data: {
         name: name.trim(),
@@ -81,6 +97,7 @@ export async function POST(request: NextRequest) {
         password: hashPassword(password),
         role: userRole,
         jobTitle: jobTitle?.trim() || null,
+        cashierCode: generatedCashierCode,
         permissions: userPermissions,
       },
       select: {
@@ -89,6 +106,7 @@ export async function POST(request: NextRequest) {
         username: true,
         role: true,
         jobTitle: true,
+        cashierCode: true,
         isActive: true,
         createdAt: true,
         permissions: true,

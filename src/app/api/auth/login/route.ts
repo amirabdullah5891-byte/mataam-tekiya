@@ -84,6 +84,9 @@ export async function POST(request: NextRequest) {
         username: user.username,
         name: user.name,
         role: user.role,
+        jobTitle: user.jobTitle,
+        cashierCode: user.cashierCode,
+        lastLogin: user.lastLogin,
       },
     })
   } catch (error) {

@@ -542,6 +542,8 @@ export default function MenuPage() {
   const [notes, setNotes] = useState('')
   const [orderType, setOrderType] = useState<'dine_in' | 'takeaway'>('dine_in')
   const [waiterName, setWaiterName] = useState('')
+  const [cashierCode, setCashierCode] = useState('')
+  const [availableCashiers, setAvailableCashiers] = useState<Array<{code: string, name: string}>>([])
   const [address, setAddress] = useState('')
   // الإكرامية وكلمة مرور المحفظة
   const [tipPercent, setTipPercent] = useState<number>(0)
@@ -629,6 +631,16 @@ export default function MenuPage() {
   useEffect(() => {
     fetchMenu()
   }, [fetchMenu])
+
+  // جلب قائمة الكاشيرات النشطين (لكي يختار الزبون كود الكاشير)
+  useEffect(() => {
+    fetch('/api/public/cashiers')
+      .then(r => r.json())
+      .then(json => {
+        if (json.cashiers) setAvailableCashiers(json.cashiers)
+      })
+      .catch(() => {})
+  }, [])
 
   // جلب التوصيات عند تحميل الصفحة
   const fetchRecommendations = useCallback(async () => {
@@ -1018,6 +1030,7 @@ export default function MenuPage() {
           orderType,
           waiterName: waiterName.trim(),
           address: address.trim(),
+          cashierCode: cashierCode || undefined,
           tip: tipAmount,
           walletPin: paymentMethod === 'wallet' ? walletPin : undefined,
         }),
@@ -1618,6 +1631,39 @@ export default function MenuPage() {
                 onChange={(e) => setWaiterName(e.target.value)}
               />
             </div>
+
+            {/* اختيار كود الكاشير */}
+            {availableCashiers.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="cashierCode">
+                  {lang === 'ar' ? '👨‍💼 كود الكاشير المسؤول' : lang === 'en' ? '👨‍💼 Cashier Code' : '👨‍💼 Code du caissier'}
+                  <span className="text-red-500 ml-1">*</span>
+                </Label>
+                <select
+                  id="cashierCode"
+                  value={cashierCode}
+                  onChange={(e) => setCashierCode(e.target.value)}
+                  className="w-full p-3 rounded-lg border-2 border-border bg-background text-foreground"
+                  required
+                >
+                  <option value="">
+                    {lang === 'ar' ? 'اختر الكاشير المسؤول' : lang === 'en' ? 'Select cashier' : 'Sélectionner le caissier'}
+                  </option>
+                  {availableCashiers.map(c => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} - {c.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {lang === 'ar'
+                    ? 'سيستلم هذا الكاشير طلبك ويقوم بمحاسبتك'
+                    : lang === 'en'
+                    ? 'This cashier will receive your order and process payment'
+                    : 'Ce caissier recevra votre commande et procédera au paiement'}
+                </p>
+              </div>
+            )}
 
             {/* طريقة الدفع */}
             <div className="space-y-2">

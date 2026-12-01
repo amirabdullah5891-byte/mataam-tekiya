@@ -46,7 +46,27 @@ export async function POST(request: NextRequest) {
       orderType = 'dine_in', // dine_in (داخل المحل), takeaway (سفري)
       waiterName, // اسم الويتر/الكاشير
       address, // عنوان التوصيل للسفري
+      cashierCode, // كود الكاشير المسؤول عن الطلب (يدخله الزبون)
     } = body
+
+    // التحقق من كود الكاشير إن وُجد
+    let cashierUser = null
+    if (cashierCode) {
+      cashierUser = await db.user.findFirst({
+        where: {
+          cashierCode: cashierCode.trim().toUpperCase(),
+          role: 'cashier',
+          isActive: true,
+        },
+        select: { id: true, name: true, cashierCode: true },
+      })
+      if (!cashierUser) {
+        return NextResponse.json(
+          { error: 'كود الكاشير غير صحيح أو غير نشط' },
+          { status: 400 }
+        )
+      }
+    }
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
@@ -165,6 +185,7 @@ export async function POST(request: NextRequest) {
           waiterName: waiterName?.trim() || null,
           address: address?.trim() || null,
           itemCount,
+          cashierCode: cashierUser?.cashierCode || null,
           items: { create: orderItemsData },
         },
         include: { items: true },

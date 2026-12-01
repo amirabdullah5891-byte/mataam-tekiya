@@ -1,19 +1,15 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  ShoppingCart, Search, Plus, Minus, X, Loader2, Utensils,
-  CheckCircle2, Wallet, Receipt, User, Phone, Package,
-  Clock, ChefHat, Bell, RefreshCw, Eye, Trash2,
-  TrendingUp, DollarSign,
+  Loader2, Wallet, RefreshCw, Eye, CheckCircle2, Clock, ChefHat, Package,
+  X, AlertCircle, Volume2, VolumeX, TrendingUp, Receipt,
+  User, Calendar, Bell,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import {
-  Card, CardContent, CardHeader, CardTitle,
+  Card, CardContent,
 } from '@/components/ui/card'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
@@ -22,47 +18,21 @@ import {
 import {
   Tabs, TabsList, TabsTrigger, TabsContent,
 } from '@/components/ui/tabs'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { toast } from 'sonner'
 import { apiFetch } from '@/lib/api-client'
 import { formatCurrency, formatDateTime } from '@/lib/format'
-import { getDishImage, getCategoryIcon } from '@/lib/dish-images'
+import { playSound, playRingtone, enableSound } from '@/lib/sounds'
 import type { AppUser } from './app'
 
-type MenuItem = {
+type CustomerOrderItem = {
   id: string
   name: string
-  category: string
-  price: number
-  discountedPrice?: number
-  description: string | null
-  imageUrl: string | null
-  videoUrl?: string | null
-  prepTime: number | null
-  isAvailable: boolean
-  isSpicy?: boolean
-  isVegetarian?: boolean
-  isNew?: boolean
-  isChefSpecial?: boolean
-  isBestSeller?: boolean
-  discountPercent?: number
-  avgRating: number
-  totalReviews: number
-  customizations?: any[]
-}
-
-type CartItem = {
-  menuItemId: string
-  name: string
-  price: number
   quantity: number
-  notes?: string
-  customizations?: any
-  customizationsPrice?: number
+  price: number
   total: number
+  notes: string | null
+  customizations?: string | null
+  customizationsPrice?: number
 }
 
 type CustomerOrder = {
@@ -72,353 +42,250 @@ type CustomerOrder = {
   customerPhone: string | null
   tableNumber: string | null
   status: string
+  paymentStatus: string
+  paymentMethod: string
   total: number
   subtotal: number
   tip: number
-  paymentMethod: string
-  paymentStatus: string
   orderType: string
   itemCount: number
   address: string | null
   waiterName: string | null
+  cashierCode: string | null
+  acceptedById?: string | null
   createdAt: string
   updatedAt: string
+  acceptedAt: string | null
   confirmedAt: string | null
   preparingAt: string | null
   readyAt: string | null
   completedAt: string | null
-  items: Array<{
-    id: string
-    name: string
-    quantity: number
-    price: number
-    total: number
-    notes: string | null
-  }>
+  items: CustomerOrderItem[]
 }
 
-const STATUS_FLOW = [
-  { id: 'pending', label: 'بانتظار التأكيد', icon: <Clock className="h-4 w-4" />, color: 'bg-amber-500' },
-  { id: 'confirmed', label: 'تم التأكيد', icon: <CheckCircle2 className="h-4 w-4" />, color: 'bg-blue-500' },
-  { id: 'preparing', label: 'قيد التحضير', icon: <ChefHat className="h-4 w-4" />, color: 'bg-purple-500' },
-  { id: 'ready', label: 'جاهز', icon: <Package className="h-4 w-4" />, color: 'bg-emerald-500' },
-  { id: 'completed', label: 'مكتمل', icon: <CheckCircle2 className="h-4 w-4" />, color: 'bg-green-600' },
-  { id: 'cancelled', label: 'ملغى', icon: <X className="h-4 w-4" />, color: 'bg-red-500' },
+// إعداد الحالات والتنسيقات
+const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
+  pending: { label: 'بانتظار الدفع', color: 'bg-amber-500', icon: <Clock className="h-3 w-3" /> },
+  confirmed: { label: 'بانتظار التأكيد', color: 'bg-blue-500', icon: <CheckCircle2 className="h-3 w-3" /> },
+  preparing: { label: 'قيد التحضير', color: 'bg-purple-500', icon: <ChefHat className="h-3 w-3" /> },
+  ready: { label: 'جاهز', color: 'bg-emerald-500', icon: <Package className="h-3 w-3" /> },
+  completed: { label: 'مكتمل', color: 'bg-green-600', icon: <CheckCircle2 className="h-3 w-3" /> },
+  cancelled: { label: 'ملغى', color: 'bg-red-500', icon: <X className="h-3 w-3" /> },
+}
+
+const PAYMENT_STATUS_CONFIG: Record<string, { label: string; color: string }> = {
+  pending: { label: 'بانتظار الدفع', color: 'bg-amber-500' },
+  paid: { label: 'مدفوع', color: 'bg-emerald-500' },
+  failed: { label: 'فشل الدفع', color: 'bg-red-500' },
+}
+
+// مراحل التتبع الخمسة
+const TRACKING_STEPS = [
+  { id: 'received', label: 'تم استلام الطلب', icon: <CheckCircle2 className="h-4 w-4" /> },
+  { id: 'paid', label: 'تم الدفع', icon: <Wallet className="h-4 w-4" /> },
+  { id: 'preparing', label: 'قيد التحضير', icon: <ChefHat className="h-4 w-4" /> },
+  { id: 'ready', label: 'جاهز للتقديم', icon: <Package className="h-4 w-4" /> },
+  { id: 'completed', label: 'تم الإكمال', icon: <CheckCircle2 className="h-4 w-4" /> },
 ]
 
-function statusBadge(status: string) {
-  const s = STATUS_FLOW.find(x => x.id === status)
-  if (!s) return <Badge variant="secondary">{status}</Badge>
-  return (
-    <Badge className={`${s.color} text-white`}>
-      {s.icon} {s.label}
-    </Badge>
-  )
+// تحديد المرحلة الحالية بناءً على الحالة والدفع
+// 1 = استلام، 2 = دفع، 3 = تحضير، 4 = جاهز، 5 = مكتمل، -1 = ملغى
+function getCurrentStep(order: CustomerOrder): number {
+  if (order.status === 'cancelled') return -1
+  if (order.status === 'completed') return 5
+  if (order.status === 'ready') return 4
+  if (order.status === 'preparing') return 3
+  if (order.paymentStatus === 'paid') return 2
+  return 1
+}
+
+// التحقق إن كان التاريخ اليوم
+function isToday(dateString: string | null): boolean {
+  if (!dateString) return false
+  const d = new Date(dateString)
+  const today = new Date()
+  return d.getFullYear() === today.getFullYear() &&
+    d.getMonth() === today.getMonth() &&
+    d.getDate() === today.getDate()
 }
 
 export default function CashierPOS({ user }: { user: AppUser }) {
-  const [tab, setTab] = useState<'pos' | 'orders'>('pos')
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([])
-  const [categories, setCategories] = useState<string[]>([])
-  const [activeCategory, setActiveCategory] = useState<string>('all')
-  const [searchQuery, setSearchQuery] = useState('')
-  const [cart, setCart] = useState<CartItem[]>([])
-  const [loading, setLoading] = useState(true)
+  const cashierCode = user.cashierCode || null
 
-  // بيانات الزبون
-  const [customerName, setCustomerName] = useState('')
-  const [customerPhone, setCustomerPhone] = useState('')
-  const [tableNumber, setTableNumber] = useState('')
-  const [orderType, setOrderType] = useState<'dine_in' | 'takeaway'>('dine_in')
-  const [address, setAddress] = useState('')
-
-  // الطلبات
+  const [tab, setTab] = useState<'pending' | 'tracking' | 'today'>('pending')
+  const [filter, setFilter] = useState<'mine' | 'all'>('mine')
   const [orders, setOrders] = useState<CustomerOrder[]>([])
-  const [ordersLoading, setOrdersLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(true)
   const [viewOrder, setViewOrder] = useState<CustomerOrder | null>(null)
-  const [payOrder, setPayOrder] = useState<CustomerOrder | null>(null)
-
-  // السلة
-  const [checkoutOpen, setCheckoutOpen] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'wallet'>('cash')
-  const [tipPercent, setTipPercent] = useState(0)
-  const [customTip, setCustomTip] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-
-  // بطاقة الطبق
-  const [dishDetails, setDishDetails] = useState<MenuItem | null>(null)
-  const [customizeItem, setCustomizeItem] = useState<MenuItem | null>(null)
-  const [customizations, setCustomizations] = useState<Record<string, any>>({})
-  const [itemNotes, setItemNotes] = useState('')
-
-  const fetchMenu = useCallback(async () => {
-    try {
-      const res = await fetch('/api/public/menu')
-      const json = await res.json()
-      setMenuItems(json.items || [])
-      setCategories(json.categories || [])
-    } catch {
-      toast.error('تعذر جلب المنيو')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const [payingOrderId, setPayingOrderId] = useState<string | null>(null)
+  const [lastOrderIds, setLastOrderIds] = useState<Set<string>>(new Set())
+  const [newOrdersBadge, setNewOrdersBadge] = useState(0)
+  const prevCashierCode = useRef<string | null>(cashierCode)
 
   const fetchOrders = useCallback(async () => {
-    setOrdersLoading(true)
+    setRefreshing(true)
     try {
-      // جلب آخر 30 طلب (كل الطلبات، ليس فقط للكاشير الحالي)
-      const res = await apiFetch('/api/customer-orders?status=all&limit=30')
+      const res = await apiFetch('/api/customer-orders?status=all&limit=50')
       const json = await res.json()
-      setOrders(json.orders || [])
+      const newOrders: CustomerOrder[] = json.orders || []
+
+      // كشف الطلبات الجديدة المخصصة لهذا الكاشير (status=pending وcashierCode يطابق)
+      if (cashierCode && soundEnabled && lastOrderIds.size > 0) {
+        const newForMe = newOrders.filter(o =>
+          o.status === 'pending' &&
+          o.cashierCode === cashierCode &&
+          !lastOrderIds.has(o.id)
+        )
+        if (newForMe.length > 0) {
+          playRingtone(3, 400)
+          toast.info(`طلب جديد لك! (${newForMe.length})`, { duration: 5000 })
+          setNewOrdersBadge(prev => prev + newForMe.length)
+        }
+      }
+
+      setLastOrderIds(new Set(newOrders.map(o => o.id)))
+      setOrders(newOrders)
     } catch {
       toast.error('تعذر جلب الطلبات')
     } finally {
-      setOrdersLoading(false)
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [cashierCode, soundEnabled, lastOrderIds])
+
+  useEffect(() => {
+    fetchOrders()
+    // تحديث تلقائي كل 10 ثوانٍ
+    const interval = setInterval(fetchOrders, 10000)
+    return () => clearInterval(interval)
+  }, [fetchOrders])
+
+  // تفعيل الصوت عند أول تفاعل (سياسة المتصفحات)
+  useEffect(() => {
+    const handleFirstInteraction = () => {
+      enableSound()
+      playSound('success')
+    }
+    window.addEventListener('click', handleFirstInteraction, { once: true })
+    window.addEventListener('keydown', handleFirstInteraction, { once: true })
+    return () => {
+      window.removeEventListener('click', handleFirstInteraction)
+      window.removeEventListener('keydown', handleFirstInteraction)
     }
   }, [])
 
+  // منع تغيير الكود أثناء العرض (لإعادة تشغيل الكشف)
   useEffect(() => {
-    fetchMenu()
-    fetchOrders()
-    const interval = setInterval(fetchOrders, 15000)
-    return () => clearInterval(interval)
-  }, [fetchMenu, fetchOrders])
+    prevCashierCode.current = cashierCode
+  }, [cashierCode])
 
-  // فلترة الأطباق
-  const filteredItems = menuItems.filter(item => {
-    if (!item.isAvailable) return false
-    if (activeCategory !== 'all' && item.category !== activeCategory) return false
-    if (searchQuery && !item.name.includes(searchQuery)) return false
-    return true
-  })
-
-  // إضافة للسلة
-  const addToCart = (item: MenuItem, customizationsData?: any, customPrice = 0, notes?: string) => {
-    const existing = cart.find(c =>
-      c.menuItemId === item.id &&
-      JSON.stringify(c.customizations) === JSON.stringify(customizationsData)
-    )
-    if (existing) {
-      setCart(cart.map(c =>
-        c.menuItemId === item.id &&
-        JSON.stringify(c.customizations) === JSON.stringify(customizationsData)
-          ? { ...c, quantity: c.quantity + 1, total: (c.quantity + 1) * c.total / c.quantity }
-          : c
-      ))
+  const toggleSound = () => {
+    const newEnabled = !soundEnabled
+    setSoundEnabled(newEnabled)
+    if (newEnabled) {
+      enableSound()
+      playSound('success')
+      toast.success('تم تفعيل التنبيهات الصوتية')
     } else {
-      const basePrice = item.discountedPrice || item.price
-      const unitPrice = basePrice + customPrice
-      setCart([...cart, {
-        menuItemId: item.id,
-        name: item.name,
-        price: basePrice,
-        quantity: 1,
-        customizations: customizationsData,
-        customizationsPrice: customPrice,
-        notes: notes || '',
-        total: unitPrice,
-      }])
+      toast.info('تم كتم التنبيهات الصوتية')
     }
-    toast.success(`تمت إضافة ${item.name} للسلة`)
-    setCustomizeItem(null)
-    setCustomizations({})
-    setItemNotes('')
   }
 
-  // تعديل الكمية
-  const updateQuantity = (index: number, delta: number) => {
-    setCart(cart.map((item, i) => {
-      if (i !== index) return item
-      const newQty = Math.max(1, item.quantity + delta)
-      const unitPrice = item.price + (item.customizationsPrice || 0)
-      return { ...item, quantity: newQty, total: unitPrice * newQty }
-    }))
-  }
-
-  const removeFromCart = (index: number) => {
-    setCart(cart.filter((_, i) => i !== index))
-  }
-
-  // حساب الإجماليات
-  const subtotal = cart.reduce((s, it) => s + it.total, 0)
-  const tipAmount = customTip ? parseFloat(customTip) : (subtotal * tipPercent / 100)
-  const total = subtotal + tipAmount
-
-  // إرسال الطلب
-  const submitOrder = async () => {
-    if (cart.length === 0) {
-      toast.error('السلة فارغة')
-      return
-    }
-    if (orderType === 'takeaway' && !customerPhone.trim()) {
-      toast.error('رقم الهاتف مطلوب للطلبات السفرية')
-      return
-    }
-    if (orderType === 'takeaway' && !address.trim()) {
-      toast.error('العنوان مطلوب للطلبات السفرية')
-      return
-    }
-
-    setSubmitting(true)
+  // استلام الدفع - يحدّث paymentStatus=paid وstatus=confirmed
+  const handleReceivePayment = async (order: CustomerOrder) => {
+    setPayingOrderId(order.id)
     try {
-      const res = await fetch('/api/public/place-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerName: customerName.trim() || undefined,
-          customerPhone: customerPhone.trim() || undefined,
-          tableNumber: tableNumber.trim() || undefined,
-          items: cart.map(c => ({
-            menuItemId: c.menuItemId,
-            name: c.name,
-            quantity: c.quantity,
-            price: c.price,
-            customizations: c.customizations,
-            customizationsPrice: c.customizationsPrice,
-            notes: c.notes,
-          })),
-          paymentMethod,
-          orderType,
-          address: address.trim() || undefined,
-          waiterName: user.name,
-          tip: tipAmount,
-        }),
-      })
-      const json = await res.json()
-      if (!res.ok) {
-        toast.error(json.error || 'فشل إرسال الطلب')
-        return
-      }
-      toast.success(`تم إنشاء الطلب ${json.order.orderNumber} بنجاح`)
-
-      // إذا الدفع بالمحفظة، يتم تلقائياً
-      if (paymentMethod === 'wallet') {
-        toast.success(`تم خصم ${total} ج.س من محفظة الزبون`)
-      }
-
-      // إعادة تعيين
-      setCart([])
-      setCustomerName('')
-      setCustomerPhone('')
-      setTableNumber('')
-      setAddress('')
-      setTipPercent(0)
-      setCustomTip('')
-      setCheckoutOpen(false)
-      fetchOrders()
-    } catch {
-      toast.error('خطأ في الاتصال')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  // تحديث حالة الطلب
-  const updateOrderStatus = async (orderId: string, newStatus: string) => {
-    try {
-      const res = await apiFetch(`/api/customer-orders/${orderId}/status`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
-      })
-      const json = await res.json()
-      if (!res.ok) {
-        toast.error(json.error || 'فشل تحديث الحالة')
-        return
-      }
-      toast.success('تم تحديث حالة الطلب')
-      fetchOrders()
-      if (viewOrder?.id === orderId) {
-        setViewOrder({ ...viewOrder, status: newStatus })
-      }
-    } catch {
-      toast.error('خطأ في الاتصال')
-    }
-  }
-
-  // محاسبة الطلب (دفع نقد أو محفظة)
-  const processPayment = async () => {
-    if (!payOrder) return
-
-    try {
-      // محاسبة الطلب: تحديث الحالة + paymentStatus
-      const res = await apiFetch(`/api/customer-orders/${payOrder.id}/status`, {
+      const res = await apiFetch(`/api/customer-orders/${order.id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          status: 'completed',
+          status: 'confirmed',
           paymentStatus: 'paid',
         }),
       })
       const json = await res.json()
       if (!res.ok) {
-        toast.error(json.error || 'فشلت المحاسبة')
+        toast.error(json.error || 'فشل استلام الدفع')
+        playSound('error')
         return
       }
 
-      // تشغيل نغمة استلام الدفع
-      try {
-        const { playSound } = await import('@/lib/sounds')
-        playSound('payment_received')
-      } catch {}
+      // نغمة استلام الدفع
+      playSound('payment_received')
+      toast.success(`تم استلام دفع ${order.orderNumber} - ${formatCurrency(order.total)}`)
 
-      toast.success(`✅ تمت محاسبة الطلب ${payOrder.orderNumber} بنجاح`)
-      setPayOrder(null)
-      fetchOrders()
+      // تحديث محلي
+      const now = new Date().toISOString()
+      setOrders(prev => prev.map(o =>
+        o.id === order.id
+          ? {
+              ...o,
+              status: 'confirmed',
+              paymentStatus: 'paid',
+              confirmedAt: o.confirmedAt || now,
+              acceptedAt: o.acceptedAt || now,
+            }
+          : o
+      ))
     } catch {
       toast.error('خطأ في الاتصال')
+      playSound('error')
+    } finally {
+      setPayingOrderId(null)
     }
   }
 
-  // استخراج فاتورة للطلب (الكاشير فقط)
-  const printInvoice = async (order: CustomerOrder) => {
-    try {
-      // محاولة إيجاد فاتورة مرتبطة بالطلب
-      const res = await apiFetch(`/api/invoices?limit=100&search=${order.orderNumber}`)
-      const json = await res.json()
-      let invoice = json.invoices?.find((inv: any) =>
-        inv.notes?.includes(order.orderNumber)
-      )
-
-      // إذا لم توجد فاتورة، أنشئ واحدة من الطلب
-      if (!invoice) {
-        const createRes = await apiFetch('/api/invoices', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            customerName: order.customerName,
-            customerPhone: order.customerPhone,
-            tableNumber: order.tableNumber,
-            items: order.items.map(it => ({
-              menuItemId: null,
-              name: it.name,
-              quantity: it.quantity,
-              price: it.price,
-            })),
-            taxRate: 0,
-            discount: 0,
-            paidAmount: order.total,
-            paymentMethod: order.paymentMethod,
-            notes: `فاتورة من طلب ${order.orderNumber}`,
-            shift: user.name,
-          }),
-        })
-        const createJson = await createRes.json()
-        if (createRes.ok && createJson.invoiceNumber) {
-          invoice = createJson
-        } else {
-          toast.error(createJson.error || 'فشل إنشاء الفاتورة')
-          return
-        }
-      }
-
-      // فتح صفحة طباعة الفاتورة
-      window.open(`/api/invoices/${invoice.id}/print`, '_blank')
-      toast.success(`🖨️ تم استخراج الفاتورة ${invoice.invoiceNumber}`)
-    } catch (e) {
-      toast.error('فشل استخراج الفاتورة')
+  // فلترة الطلبات حسب التبويب
+  // تبويب "تنتظر الدفع": status=pending فقط
+  const pendingOrders = orders.filter(o => {
+    if (o.status !== 'pending') return false
+    if (filter === 'mine') {
+      // طلباتي = cashierCode يطابق كودي، أو طلبات عامة بدون كود
+      return o.cashierCode === cashierCode || !o.cashierCode
     }
+    return true
+  })
+
+  // تبويب "تتبع الطلبات": كل الطلبات (مع الفلترة)
+  const trackingOrders = orders.filter(o => {
+    if (filter === 'mine') {
+      return o.cashierCode === cashierCode || !o.cashierCode
+    }
+    return true
+  })
+
+  // تبويب "الطلبات المدفوعة اليوم"
+  // الطلبات المدفوعة اليوم التي وصلت لهذا الكاشير (cashierCode يطابق أو عامة)
+  const todayPaidOrders = orders.filter(o => {
+    if (o.paymentStatus !== 'paid') return false
+    // استخدام confirmedAt كوقت للدفع، أو fallback لـ acceptedAt أو updatedAt
+    const paymentTime = o.confirmedAt || o.acceptedAt || o.updatedAt
+    if (!isToday(paymentTime)) return false
+    if (filter === 'mine') {
+      return o.cashierCode === cashierCode || !o.cashierCode
+    }
+    return true
+  })
+
+  const todayTotal = todayPaidOrders.reduce((sum, o) => sum + o.total, 0)
+
+  // ============ حالة عدم وجود كود كاشير ============
+  if (!cashierCode) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Card className="max-w-md w-full">
+          <CardContent className="p-6 text-center">
+            <AlertCircle className="h-12 w-12 text-amber-500 mx-auto mb-4" />
+            <h2 className="text-xl font-bold mb-2">لا يوجد كود كاشير</h2>
+            <p className="text-muted-foreground text-sm">
+              لا يوجد كود كاشير مرتبط بحسابك. تواصل مع المدير لتفعيل الكود.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    )
   }
 
   if (loading) {
@@ -429,674 +296,611 @@ export default function CashierPOS({ user }: { user: AppUser }) {
     )
   }
 
-  const cartCount = cart.reduce((s, c) => s + c.quantity, 0)
-
   return (
-    <div className="space-y-4 animate-slide-up">
-      {/* رأس الصفحة */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Utensils className="h-6 w-6 text-primary" />
-            واجهة الكاشير
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            مرحباً {user.name} - إنشاء الطلبات ومحاسبة الزبائن
-          </p>
-        </div>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
-          <TabsList>
-            <TabsTrigger value="pos">
-              <ShoppingCart className="h-4 w-4 ml-1" /> طلب جديد
-            </TabsTrigger>
-            <TabsTrigger value="orders">
-              <Bell className="h-4 w-4 ml-1" /> الطلبات ({orders.length})
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
-
-      {/* === تبويب الطلبات الجديدة === */}
-      {tab === 'pos' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* العمود الأيمن: المنيو */}
-          <div className="lg:col-span-2 space-y-4">
-            {/* البحث والفلترة */}
-            <Card>
-              <CardContent className="p-3">
-                <div className="flex gap-2 mb-2">
-                  <Input
-                    placeholder="ابحث عن طبق..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="flex-1"
-                  />
+    <div className="space-y-4">
+      {/* رأس الكاشير - معلومات + كود الكاشير */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center flex-shrink-0">
+                <Wallet className="h-6 w-6" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-bold text-lg leading-tight">{user.name}</p>
+                <div className="flex items-center gap-2 flex-wrap mt-1">
+                  <Badge className="bg-primary text-primary-foreground">
+                    كود الكاشير: {cashierCode}
+                  </Badge>
+                  <Badge variant="outline">{user.jobTitle || 'كاشير'}</Badge>
                 </div>
-                <div className="flex gap-1 overflow-x-auto pb-1">
-                  <Button
-                    size="sm"
-                    variant={activeCategory === 'all' ? 'default' : 'outline'}
-                    onClick={() => setActiveCategory('all')}
-                  >
-                    🍽️ الكل
-                  </Button>
-                  {categories.map(cat => (
-                    <Button
-                      key={cat}
-                      size="sm"
-                      variant={activeCategory === cat ? 'default' : 'outline'}
-                      onClick={() => setActiveCategory(cat)}
-                    >
-                      {getCategoryIcon(cat)} {cat}
-                    </Button>
-                  ))}
+              </div>
+            </div>
+            <div className="flex gap-2 items-center flex-wrap">
+              {newOrdersBadge > 0 && (
+                <Badge
+                  className="bg-red-600 text-white animate-pulse cursor-pointer"
+                  onClick={() => setNewOrdersBadge(0)}
+                >
+                  <Bell className="h-3 w-3 ml-1" />
+                  {newOrdersBadge} طلب جديد
+                </Badge>
+              )}
+              <Button
+                variant={soundEnabled ? 'default' : 'outline'}
+                size="sm"
+                onClick={toggleSound}
+              >
+                {soundEnabled ? <Volume2 className="h-4 w-4 ml-1" /> : <VolumeX className="h-4 w-4 ml-1" />}
+                <span className="hidden sm:inline">{soundEnabled ? 'الصوت مفعّل' : 'الصوت مغلق'}</span>
+              </Button>
+              <Button variant="outline" size="sm" onClick={fetchOrders} disabled={refreshing}>
+                {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* التبويبات */}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+        <TabsList className="grid grid-cols-3 w-full max-w-2xl h-auto">
+          <TabsTrigger value="pending" className="flex flex-col sm:flex-row items-center gap-1 py-2">
+            <span className="flex items-center gap-1">
+              <Clock className="h-4 w-4" />
+              تنتظر الدفع
+            </span>
+            <Badge variant="secondary" className="text-xs">{pendingOrders.length}</Badge>
+          </TabsTrigger>
+          <TabsTrigger value="tracking" className="flex flex-col sm:flex-row items-center gap-1 py-2">
+            <span className="flex items-center gap-1">
+              <Package className="h-4 w-4" />
+              تتبع الطلبات
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value="today" className="flex flex-col sm:flex-row items-center gap-1 py-2">
+            <span className="flex items-center gap-1">
+              <TrendingUp className="h-4 w-4" />
+              مدفوعات اليوم
+            </span>
+            <Badge variant="secondary" className="text-xs">{todayPaidOrders.length}</Badge>
+          </TabsTrigger>
+        </TabsList>
+
+        {/* ============ تبويب 1: الطلبات تنتظر الدفع ============ */}
+        <TabsContent value="pending" className="space-y-3">
+          <FilterBar filter={filter} setFilter={setFilter} count={pendingOrders.length} />
+
+          {pendingOrders.length === 0 ? (
+            <EmptyState
+              icon={<Clock className="h-12 w-12" />}
+              title="لا توجد طلبات تنتظر الدفع"
+              subtitle="ستظهر الطلبات الجديدة من الزبائن هنا تلقائياً"
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {pendingOrders.map(order => (
+                <PendingOrderCard
+                  key={order.id}
+                  order={order}
+                  cashierCode={cashierCode}
+                  onView={() => setViewOrder(order)}
+                  onPay={() => handleReceivePayment(order)}
+                  paying={payingOrderId === order.id}
+                />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* ============ تبويب 2: تتبع الطلبات ============ */}
+        <TabsContent value="tracking" className="space-y-3">
+          <FilterBar filter={filter} setFilter={setFilter} count={trackingOrders.length} />
+
+          {trackingOrders.length === 0 ? (
+            <EmptyState
+              icon={<Package className="h-12 w-12" />}
+              title="لا توجد طلبات لعرضها"
+              subtitle="ستظهر الطلبات النشطة هنا لمتابعة حالتها"
+            />
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {trackingOrders.map(order => (
+                <TrackingOrderCard
+                  key={order.id}
+                  order={order}
+                  onView={() => setViewOrder(order)}
+                />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* ============ تبويب 3: الطلبات المدفوعة اليوم ============ */}
+        <TabsContent value="today" className="space-y-3">
+          <FilterBar filter={filter} setFilter={setFilter} count={todayPaidOrders.length} />
+
+          {/* بطاقة الإحصائيات */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Card className="bg-primary text-primary-foreground">
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-11 h-11 rounded-lg bg-white/15 flex items-center justify-center flex-shrink-0">
+                  <Wallet className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-xs opacity-90">إجمالي المبلغ المحصّل اليوم</p>
+                  <p className="text-2xl font-bold">{formatCurrency(todayTotal)}</p>
                 </div>
               </CardContent>
             </Card>
+            <Card>
+              <CardContent className="p-4 flex items-center gap-3">
+                <div className="w-11 h-11 rounded-lg bg-emerald-500/15 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                  <Receipt className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">عدد الطلبات المدفوعة</p>
+                  <p className="text-2xl font-bold">{todayPaidOrders.length}</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
 
-            {/* شبكة الأطباق */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {filteredItems.map(item => (
-                <Card
-                  key={item.id}
-                  className="cursor-pointer hover:shadow-lg transition-shadow overflow-hidden"
-                  onClick={() => setDishDetails(item)}
-                >
-                  <div className="aspect-square bg-muted relative">
-                    {item.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-4xl">
-                        {getDishImage(item.category)}
-                      </div>
-                    )}
-                    {item.discountPercent && item.discountPercent > 0 && (
-                      <Badge className="absolute top-1 right-1 bg-red-600 text-white">
-                        -{item.discountPercent}%
-                      </Badge>
-                    )}
-                    {item.isBestSeller && (
-                      <Badge className="absolute top-1 left-1 bg-orange-500 text-white text-[10px]">
-                        🔥 مبيعاً
-                      </Badge>
-                    )}
-                  </div>
-                  <CardContent className="p-2">
-                    <h3 className="font-semibold text-sm line-clamp-1">{item.name}</h3>
-                    <p className="text-xs text-muted-foreground line-clamp-1">
-                      {item.description || '—'}
-                    </p>
-                    <div className="flex items-center justify-between mt-2">
-                      <span className="font-bold text-primary text-sm">
-                        {formatCurrency(item.discountedPrice || item.price)}
-                      </span>
-                      <Button
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          if (item.customizations && item.customizations.length > 0) {
-                            setCustomizeItem(item)
-                          } else {
-                            addToCart(item)
-                          }
-                        }}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
+          {todayPaidOrders.length === 0 ? (
+            <EmptyState
+              icon={<Calendar className="h-12 w-12" />}
+              title="لا توجد مدفوعات اليوم"
+              subtitle="ستظهر الطلبات التي تستلم دفعها اليوم هنا"
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {todayPaidOrders.map(order => (
+                <PaidOrderCard
+                  key={order.id}
+                  order={order}
+                  onView={() => setViewOrder(order)}
+                />
               ))}
             </div>
-          </div>
+          )}
+        </TabsContent>
+      </Tabs>
 
-          {/* العمود الأيسر: السلة */}
-          <Card className="lg:sticky lg:top-4 h-fit">
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between">
-                <span className="flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5" /> السلة
-                </span>
-                {cartCount > 0 && (
-                  <Badge className="bg-primary text-primary-foreground">{cartCount}</Badge>
-                )}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {cart.length === 0 ? (
-                <p className="text-center text-muted-foreground py-8">
-                  السلة فارغة - اضغط على طبق لإضافته
-                </p>
-              ) : (
-                <>
-                  <ScrollArea className="max-h-[300px]">
-                    <div className="space-y-2">
-                      {cart.map((item, i) => (
-                        <div key={i} className="border rounded-lg p-2">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex-1">
-                              <p className="font-semibold text-sm">{item.name}</p>
-                              {item.customizations && Object.keys(item.customizations).length > 0 && (
-                                <p className="text-[10px] text-muted-foreground">
-                                  {Object.values(item.customizations).flat().map((c: any) => c.name).join('، ')}
-                                </p>
-                              )}
-                              {item.notes && (
-                                <p className="text-[10px] text-amber-600">📝 {item.notes}</p>
-                              )}
-                            </div>
-                            <button onClick={() => removeFromCart(i)}>
-                              <X className="h-4 w-4 text-red-500" />
-                            </button>
-                          </div>
-                          <div className="flex items-center justify-between mt-1">
-                            <div className="flex items-center gap-1">
-                              <Button size="sm" variant="outline" onClick={() => updateQuantity(i, -1)}>
-                                <Minus className="h-3 w-3" />
-                              </Button>
-                              <span className="font-bold w-6 text-center">{item.quantity}</span>
-                              <Button size="sm" variant="outline" onClick={() => updateQuantity(i, 1)}>
-                                <Plus className="h-3 w-3" />
-                              </Button>
-                            </div>
-                            <span className="font-bold text-sm">{formatCurrency(item.total)}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </ScrollArea>
-
-                  {/* بيانات الزبون */}
-                  <div className="space-y-2 border-t pt-2">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <Label className="text-xs">اسم الزبون</Label>
-                        <Input
-                          value={customerName}
-                          onChange={(e) => setCustomerName(e.target.value)}
-                          placeholder="اختياري"
-                          className="h-8 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-xs">الهاتف</Label>
-                        <Input
-                          value={customerPhone}
-                          onChange={(e) => setCustomerPhone(e.target.value)}
-                          placeholder="للمحفظة"
-                          className="h-8 text-sm"
-                          dir="ltr"
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <Label className="text-xs">نوع الطلب</Label>
-                        <Select value={orderType} onValueChange={(v) => setOrderType(v as any)}>
-                          <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="dine_in">🍽️ داخل المحل</SelectItem>
-                            <SelectItem value="takeaway">🛍️ سفري</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div>
-                        <Label className="text-xs">{orderType === 'dine_in' ? 'رقم الطاولة' : 'العنوان'}</Label>
-                        <Input
-                          value={orderType === 'dine_in' ? tableNumber : address}
-                          onChange={(e) => orderType === 'dine_in' ? setTableNumber(e.target.value) : setAddress(e.target.value)}
-                          placeholder={orderType === 'dine_in' ? 'مثال: 5' : 'العنوان الكامل'}
-                          className="h-8 text-sm"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* الإجمالي */}
-                  <div className="border-t pt-2 space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">المجموع الفرعي:</span>
-                      <span className="font-semibold">{formatCurrency(subtotal)}</span>
-                    </div>
-                    <div className="flex justify-between font-bold text-base">
-                      <span>الإجمالي:</span>
-                      <span className="text-primary">{formatCurrency(total)}</span>
-                    </div>
-                  </div>
-
-                  <Button className="w-full" size="lg" onClick={() => setCheckoutOpen(true)}>
-                    <Receipt className="h-4 w-4 ml-1" /> إتمام الطلب
-                  </Button>
-                </>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* === تبويب الطلبات === */}
-      {tab === 'orders' && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">آخر الطلبات ({orders.length})</h3>
-            <Button variant="outline" size="sm" onClick={fetchOrders} disabled={ordersLoading}>
-              {ordersLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              تحديث
-            </Button>
-          </div>
-
-          <div className="grid gap-2">
-            {orders.map(order => (
-              <Card key={order.id} className="hover:shadow-md transition-shadow">
-                <CardContent className="p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex-1 min-w-[200px]">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-mono font-bold text-sm">{order.orderNumber}</span>
-                        {statusBadge(order.status)}
-                        {order.paymentStatus === 'paid' && (
-                          <Badge className="bg-green-600 text-white text-[10px]">مدفوع</Badge>
-                        )}
-                      </div>
-                      <div className="text-xs text-muted-foreground space-y-0.5">
-                        <p>
-                          {order.customerName || 'زبون'} • {order.customerPhone || '—'}
-                          {order.tableNumber && ` • طاولة ${order.tableNumber}`}
-                          {order.orderType === 'takeaway' && ' 🛍️ سفري'}
-                        </p>
-                        <p>{formatDateTime(order.createdAt)} • {order.itemCount} طبق</p>
-                      </div>
-                    </div>
-                    <div className="text-left">
-                      <p className="font-bold text-lg text-primary">{formatCurrency(order.total)}</p>
-                      <p className="text-[10px] text-muted-foreground">{order.paymentMethod === 'cash' ? 'نقد' : 'محفظة'}</p>
-                    </div>
-                    <div className="flex gap-1">
-                      <Button size="sm" variant="outline" onClick={() => setViewOrder(order)}>
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                      {/* زر استخراج الفاتورة - للكاشير فقط */}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => printInvoice(order)}
-                        title="استخراج فاتورة"
-                      >
-                        <Receipt className="h-4 w-4" />
-                      </Button>
-                      {order.status !== 'completed' && order.status !== 'cancelled' && (
-                        <Button
-                          size="sm"
-                          variant="default"
-                          onClick={() => setPayOrder(order)}
-                        >
-                          <DollarSign className="h-4 w-4 ml-1" /> محاسبة
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* === Dialog تفاصيل الطبق === */}
-      {dishDetails && (
-        <Dialog open={!!dishDetails} onOpenChange={() => setDishDetails(null)}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>{dishDetails.name}</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3">
-              {dishDetails.imageUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={dishDetails.imageUrl} alt={dishDetails.name} className="w-full h-48 object-cover rounded-lg" />
-              )}
-              <p className="text-sm text-muted-foreground">{dishDetails.description}</p>
-              {dishDetails.prepTime && (
-                <p className="text-xs">⏱️ وقت التحضير: {dishDetails.prepTime} دقيقة</p>
-              )}
-              <div className="flex items-center gap-2 flex-wrap">
-                {dishDetails.isSpicy && <Badge className="bg-red-500">🌶️ حار</Badge>}
-                {dishDetails.isVegetarian && <Badge className="bg-green-500">🌱 نباتي</Badge>}
-                {dishDetails.isChefSpecial && <Badge className="bg-purple-500">👨‍🍳 اختيار الشيف</Badge>}
-                {dishDetails.isBestSeller && <Badge className="bg-orange-500">🔥 الأكثر مبيعاً</Badge>}
-                {dishDetails.totalReviews > 0 && (
-                  <Badge variant="secondary">⭐ {dishDetails.avgRating} ({dishDetails.totalReviews})</Badge>
-                )}
-              </div>
-              <div className="flex items-center justify-between pt-2 border-t">
-                <span className="text-2xl font-bold text-primary">
-                  {formatCurrency(dishDetails.discountedPrice || dishDetails.price)}
-                </span>
-                <Button
-                  size="lg"
-                  onClick={() => {
-                    if (dishDetails.customizations && dishDetails.customizations.length > 0) {
-                      setCustomizeItem(dishDetails)
-                    } else {
-                      addToCart(dishDetails)
-                    }
-                    setDishDetails(null)
-                  }}
-                >
-                  <Plus className="h-5 w-5 ml-1" /> أضف للسلة
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* === Dialog التخصيصات === */}
-      {customizeItem && (
-        <Dialog open={!!customizeItem} onOpenChange={() => setCustomizeItem(null)}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>تخصيص: {customizeItem.name}</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3 max-h-[60vh] overflow-y-auto">
-              {['addon', 'size', 'spice_level', 'option'].map(type => {
-                const items = (customizeItem.customizations || []).filter(c => c.type === type)
-                if (items.length === 0) return null
-                const labels: Record<string, string> = {
-                  addon: '➕ إضافات',
-                  size: '📏 الحجم',
-                  spice_level: '🌶️ مستوى الحراوة',
-                  option: '⚙️ خيارات',
-                }
-                return (
-                  <div key={type}>
-                    <Label className="font-semibold">{labels[type]}</Label>
-                    <div className="space-y-1 mt-1">
-                      {items.map(c => (
-                        <label key={c.id} className="flex items-center justify-between p-2 border rounded cursor-pointer hover:bg-accent">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type={type === 'addon' ? 'checkbox' : 'radio'}
-                              name={`custom-${type}`}
-                              checked={type === 'addon'
-                                ? (customizations[type] || []).some((x: any) => x.id === c.id)
-                                : customizations[type]?.id === c.id}
-                              onChange={(e) => {
-                                if (type === 'addon') {
-                                  const current = customizations[type] || []
-                                  if (e.target.checked) {
-                                    setCustomizations({...customizations, [type]: [...current, c]})
-                                  } else {
-                                    setCustomizations({...customizations, [type]: current.filter((x: any) => x.id !== c.id)})
-                                  }
-                                } else {
-                                  setCustomizations({...customizations, [type]: c})
-                                }
-                              }}
-                            />
-                            <span className="text-sm">{c.name}</span>
-                          </div>
-                          {c.price > 0 && <span className="text-xs text-primary font-bold">+{formatCurrency(c.price)}</span>}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
-              <div>
-                <Label className="font-semibold">📝 ملاحظات</Label>
-                <Textarea
-                  value={itemNotes}
-                  onChange={(e) => setItemNotes(e.target.value)}
-                  placeholder="مثال: بدون بصل، حار جداً"
-                  className="mt-1"
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setCustomizeItem(null)}>إلغاء</Button>
-              <Button
-                onClick={() => {
-                  const customPrice = Object.values(customizations).flat().reduce((s: number, c: any) => s + (c.price || 0), 0)
-                  addToCart(customizeItem, customizations, customPrice, itemNotes)
-                }}
-              >
-                أضف للسلة
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* === Dialog إتمام الطلب === */}
-      <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}>
-        <DialogContent className="max-w-md">
+      {/* نافذة عرض التفاصيل */}
+      <Dialog open={!!viewOrder} onOpenChange={(open) => !open && setViewOrder(null)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>إتمام الطلب</DialogTitle>
-            <DialogDescription>تأكيد الطلب وطريقة الدفع</DialogDescription>
+            <DialogTitle>تفاصيل الطلب {viewOrder?.orderNumber}</DialogTitle>
+            <DialogDescription>معلومات الطلب الكاملة</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
-            {/* الإكرامية */}
-            <div>
-              <Label className="font-semibold">إكرامية (اختياري)</Label>
-              <div className="flex gap-1 mt-1">
-                {[0, 5, 10, 15].map(p => (
-                  <Button
-                    key={p}
-                    size="sm"
-                    variant={tipPercent === p && !customTip ? 'default' : 'outline'}
-                    onClick={() => { setTipPercent(p); setCustomTip('') }}
-                  >
-                    {p}%
-                  </Button>
-                ))}
-                <Input
-                  type="number"
-                  placeholder="مخصص"
-                  value={customTip}
-                  onChange={(e) => { setCustomTip(e.target.value); setTipPercent(0) }}
-                  className="h-8 w-24 text-sm"
-                />
-              </div>
-            </div>
-
-            {/* طريقة الدفع */}
-            <div>
-              <Label className="font-semibold">طريقة الدفع</Label>
-              <div className="grid grid-cols-2 gap-2 mt-1">
-                <Button
-                  variant={paymentMethod === 'cash' ? 'default' : 'outline'}
-                  onClick={() => setPaymentMethod('cash')}
-                >
-                  💵 نقد
-                </Button>
-                <Button
-                  variant={paymentMethod === 'wallet' ? 'default' : 'outline'}
-                  onClick={() => setPaymentMethod('wallet')}
-                  disabled={!customerPhone}
-                >
-                  👛 محفظة
-                </Button>
-              </div>
-              {paymentMethod === 'wallet' && !customerPhone && (
-                <p className="text-xs text-amber-600 mt-1">أدخل رقم هاتف الزبون لاستخدام المحفظة</p>
-              )}
-            </div>
-
-            {/* ملخص الطلب */}
-            <div className="border rounded-lg p-3 space-y-1 text-sm">
-              <div className="flex justify-between">
-                <span>المجموع الفرعي:</span>
-                <span>{formatCurrency(subtotal)}</span>
-              </div>
-              {tipAmount > 0 && (
-                <div className="flex justify-between">
-                  <span>الإكرامية:</span>
-                  <span>{formatCurrency(tipAmount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between font-bold text-base border-t pt-1">
-                <span>الإجمالي:</span>
-                <span className="text-primary">{formatCurrency(total)}</span>
-              </div>
-            </div>
-          </div>
+          {viewOrder && <OrderDetails order={viewOrder} />}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCheckoutOpen(false)}>إلغاء</Button>
-            <Button onClick={submitOrder} disabled={submitting}>
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4 ml-1" />}
-              تأكيد الطلب
-            </Button>
+            <Button variant="outline" onClick={() => setViewOrder(null)}>إغلاق</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
 
-      {/* === Dialog عرض الطلب === */}
-      {viewOrder && (
-        <Dialog open={!!viewOrder} onOpenChange={() => setViewOrder(null)}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>الطلب {viewOrder.orderNumber}</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                {statusBadge(viewOrder.status)}
-                {viewOrder.paymentStatus === 'paid' && <Badge className="bg-green-600 text-white">مدفوع</Badge>}
-              </div>
-              <div className="text-sm space-y-1">
-                <p><User className="inline h-4 w-4" /> {viewOrder.customerName || 'زبون'}</p>
-                {viewOrder.customerPhone && <p><Phone className="inline h-4 w-4" /> {viewOrder.customerPhone}</p>}
-                {viewOrder.tableNumber && <p>🍽️ طاولة {viewOrder.tableNumber}</p>}
-                {viewOrder.orderType === 'takeaway' && <p>🛍️ سفري - {viewOrder.address}</p>}
-                <p><Clock className="inline h-4 w-4" /> {formatDateTime(viewOrder.createdAt)}</p>
-              </div>
+// ============ شريط الفلترة ============
+function FilterBar({ filter, setFilter, count }: {
+  filter: 'mine' | 'all'
+  setFilter: (f: 'mine' | 'all') => void
+  count: number
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          variant={filter === 'mine' ? 'default' : 'outline'}
+          onClick={() => setFilter('mine')}
+        >
+          طلباتي
+        </Button>
+        <Button
+          size="sm"
+          variant={filter === 'all' ? 'default' : 'outline'}
+          onClick={() => setFilter('all')}
+        >
+          كل الطلبات
+        </Button>
+      </div>
+      <span className="text-xs text-muted-foreground">
+        {count} طلب
+      </span>
+    </div>
+  )
+}
 
-              {/* تتبع الحالة */}
-              <div className="border rounded-lg p-3">
-                <p className="text-sm font-semibold mb-2">📊 تتبع الطلب:</p>
-                <div className="space-y-1">
-                  {STATUS_FLOW.filter(s => s.id !== 'cancelled').map((s, idx) => {
-                    const orderStatusIdx = STATUS_FLOW.findIndex(x => x.id === viewOrder.status)
-                    const done = idx <= orderStatusIdx
-                    return (
-                      <div key={s.id} className="flex items-center gap-2 text-xs">
-                        <div className={`w-6 h-6 rounded-full flex items-center justify-center ${done ? s.color : 'bg-muted'} text-white`}>
-                          {done ? <CheckCircle2 className="h-3 w-3" /> : idx + 1}
-                        </div>
-                        <span className={done ? 'font-semibold' : 'text-muted-foreground'}>{s.label}</span>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
+// ============ حالة فارغة ============
+function EmptyState({ icon, title, subtitle }: {
+  icon: React.ReactNode
+  title: string
+  subtitle: string
+}) {
+  return (
+    <Card>
+      <CardContent className="p-8 text-center text-muted-foreground">
+        <div className="flex justify-center mb-3 opacity-50">{icon}</div>
+        <p className="font-medium">{title}</p>
+        <p className="text-xs mt-1">{subtitle}</p>
+      </CardContent>
+    </Card>
+  )
+}
 
-              {/* البنود */}
-              <div className="border rounded-lg p-3">
-                <p className="text-sm font-semibold mb-2">📋 البنود:</p>
-                <div className="space-y-1">
-                  {viewOrder.items.map((it, i) => (
-                    <div key={i} className="flex justify-between text-sm">
-                      <span>{it.quantity}× {it.name}</span>
-                      <span>{formatCurrency(it.total)}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="border-t mt-2 pt-2 flex justify-between font-bold">
-                  <span>الإجمالي:</span>
-                  <span className="text-primary">{formatCurrency(viewOrder.total)}</span>
-                </div>
-              </div>
+// ============ بطاقة طلب بانتظار الدفع ============
+function PendingOrderCard({ order, cashierCode, onView, onPay, paying }: {
+  order: CustomerOrder
+  cashierCode: string
+  onView: () => void
+  onPay: () => void
+  paying: boolean
+}) {
+  const isForMe = order.cashierCode === cashierCode
+  const isGeneral = !order.cashierCode
 
-              {/* أزرار الكاشير: تأكيد الاستلام + محاسبة فقط */}
-              {viewOrder.status !== 'completed' && viewOrder.status !== 'cancelled' && (
-                <div className="space-y-2">
-                  <div className="flex gap-2 flex-wrap">
-                    {/* الكاشير يؤكد الاستلام فقط (pending → confirmed) */}
-                    {viewOrder.status === 'pending' && (
-                      <Button
-                        size="sm"
-                        className="bg-blue-500 hover:bg-blue-600"
-                        onClick={() => updateOrderStatus(viewOrder.id, 'confirmed')}
-                      >
-                        <CheckCircle2 className="h-4 w-4 ml-1" /> تأكيد استلام الطلب
-                      </Button>
-                    )}
+  return (
+    <Card className={`overflow-hidden ${
+      isForMe ? 'border-primary border-2' : isGeneral ? 'border-amber-300 border-2' : ''
+    }`}>
+      <CardContent className="p-4 space-y-3">
+        {/* رأس البطاقة */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-mono font-bold text-sm truncate">{order.orderNumber}</p>
+            <p className="text-xs text-muted-foreground">
+              {formatDateTime(order.createdAt)}
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-1 flex-shrink-0">
+            {isForMe && (
+              <Badge className="bg-primary text-primary-foreground text-xs">لي</Badge>
+            )}
+            {isGeneral && (
+              <Badge variant="secondary" className="text-xs">عام</Badge>
+            )}
+            {!isForMe && !isGeneral && order.cashierCode && (
+              <Badge variant="outline" className="text-xs">للكاشير {order.cashierCode}</Badge>
+            )}
+          </div>
+        </div>
 
-                    {/* المحاسبة - يستطيع المحاسبة في أي مرحلة */}
-                    <Button
-                      size="sm"
-                      className="bg-green-600 hover:bg-green-700"
-                      onClick={() => {
-                        setViewOrder(null)
-                        setPayOrder(viewOrder)
-                      }}
-                    >
-                      <DollarSign className="h-4 w-4 ml-1" /> محاسبة الزبون
-                    </Button>
+        {/* معلومات الزبون */}
+        <div className="text-sm space-y-1">
+          <p className="flex items-center gap-2">
+            <User className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+            <span className="truncate">{order.customerName || 'زبون'}</span>
+          </p>
+          {order.tableNumber && (
+            <p className="flex items-center gap-2">
+              <Receipt className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+              طاولة {order.tableNumber}
+            </p>
+          )}
+          {order.orderType === 'takeaway' && (
+            <Badge variant="outline" className="text-xs">سفري</Badge>
+          )}
+        </div>
 
-                    {/* زر إلغاء - فقط للطلبات pending */}
-                    {viewOrder.status === 'pending' && (
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => updateOrderStatus(viewOrder.id, 'cancelled')}
-                      >
-                        <X className="h-4 w-4 ml-1" /> إلغاء الطلب
-                      </Button>
-                    )}
-                  </div>
-
-                  {/* توضيح صلاحيات الكاشير */}
-                  <div className="text-xs text-muted-foreground bg-muted/50 p-2 rounded">
-                    ℹ️ صلاحيات الكاشير: تأكيد الاستلام + المحاسبة فقط.
-                    {viewOrder.status === 'confirmed' && ' الطلب في غرفة المناولة (قيد التحضير).'}
-                    {viewOrder.status === 'preparing' && ' الطلب قيد التحضير في المطبخ.'}
-                    {viewOrder.status === 'ready' && ' الطلب جاهز للتقديم! يمكن محاسبته الآن.'}
-                  </div>
-                </div>
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {/* === Dialog محاسبة الطلب === */}
-      {payOrder && (
-        <Dialog open={!!payOrder} onOpenChange={() => setPayOrder(null)}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>محاسبة الطلب {payOrder.orderNumber}</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div className="border rounded-lg p-3 space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span>الزبون:</span>
-                  <span>{payOrder.customerName || 'زبون'}</span>
-                </div>
-                {payOrder.customerPhone && (
-                  <div className="flex justify-between">
-                    <span>الهاتف:</span>
-                    <span dir="ltr">{payOrder.customerPhone}</span>
-                  </div>
+        {/* بنود الطلب */}
+        <div className="border-t pt-2 space-y-1 max-h-32 overflow-y-auto">
+          {order.items.map((item, i) => (
+            <div key={i} className="flex items-start gap-2 text-sm">
+              <span className="font-bold text-primary flex-shrink-0">{item.quantity}×</span>
+              <div className="flex-1 min-w-0">
+                <p className="truncate">{item.name}</p>
+                {item.notes && (
+                  <p className="text-xs text-amber-600 truncate">ملاحظة: {item.notes}</p>
                 )}
-                <div className="flex justify-between font-bold text-lg border-t pt-1">
-                  <span>المطلوب:</span>
-                  <span className="text-primary">{formatCurrency(payOrder.total)}</span>
-                </div>
               </div>
-              <p className="text-sm text-muted-foreground">
-                عند التأكيد، سيتم إكمال الطلب وتسجيل الدفع. إذا كان الدفع بالمحفظة، سيتم خصم المبلغ تلقائياً.
-              </p>
+              <span className="text-muted-foreground text-xs flex-shrink-0">
+                {formatCurrency(item.total)}
+              </span>
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setPayOrder(null)}>إلغاء</Button>
-              <Button onClick={processPayment}>
-                <DollarSign className="h-4 w-4 ml-1" /> تأكيد المحاسبة
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+          ))}
+        </div>
+
+        {/* الإجمالي */}
+        <div className="border-t pt-2 flex justify-between items-center">
+          <span className="text-sm text-muted-foreground">الإجمالي</span>
+          <span className="font-bold text-lg">{formatCurrency(order.total)}</span>
+        </div>
+
+        {/* الأزرار */}
+        <div className="flex gap-2">
+          <Button
+            className="flex-1 bg-emerald-500 hover:bg-emerald-600"
+            onClick={onPay}
+            disabled={paying}
+          >
+            {paying ? (
+              <>
+                <Loader2 className="h-4 w-4 ml-1 animate-spin" /> جارٍ...
+              </>
+            ) : (
+              <>
+                <Wallet className="h-4 w-4 ml-1" /> استلام الدفع
+              </>
+            )}
+          </Button>
+          <Button variant="outline" size="icon" onClick={onView} aria-label="عرض التفاصيل">
+            <Eye className="h-4 w-4" />
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ============ بطاقة تتبع الطلب ============
+function TrackingOrderCard({ order, onView }: {
+  order: CustomerOrder
+  onView: () => void
+}) {
+  const currentStep = getCurrentStep(order)
+  const isCancelled = order.status === 'cancelled'
+  const isPaid = order.paymentStatus === 'paid'
+
+  return (
+    <Card className={isCancelled ? 'opacity-60' : ''}>
+      <CardContent className="p-4 space-y-3">
+        {/* رأس البطاقة */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-mono font-bold text-sm">{order.orderNumber}</p>
+            <p className="text-xs text-muted-foreground truncate">
+              {order.customerName || 'زبون'}
+              {order.tableNumber && ` • طاولة ${order.tableNumber}`}
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-1 flex-shrink-0">
+            {STATUS_CONFIG[order.status] && (
+              <Badge className={`${STATUS_CONFIG[order.status].color} text-white text-xs`}>
+                {STATUS_CONFIG[order.status].icon}
+                {STATUS_CONFIG[order.status].label}
+              </Badge>
+            )}
+            {PAYMENT_STATUS_CONFIG[order.paymentStatus] && (
+              <Badge variant="outline" className="text-xs">
+                {PAYMENT_STATUS_CONFIG[order.paymentStatus].label}
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        {/* شريط التتبع */}
+        {!isCancelled ? (
+          <div className="border-t pt-3">
+            <div className="flex items-start">
+              {TRACKING_STEPS.map((step, idx) => {
+                const stepNum = idx + 1
+                const isDone = currentStep >= stepNum
+                const isCurrent = currentStep === stepNum
+                return (
+                  <div key={step.id} className="flex-1 flex flex-col items-center relative">
+                    {/* خط الوصل */}
+                    {idx > 0 && (
+                      <div
+                        className={`absolute right-1/2 top-2 w-full h-0.5 -translate-y-1/2 ${
+                          currentStep >= stepNum ? 'bg-emerald-500' : 'bg-muted'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {/* الدائرة */}
+                    <div
+                      className={`relative z-10 w-5 h-5 rounded-full flex items-center justify-center border-2 ${
+                        isDone
+                          ? 'bg-emerald-500 border-emerald-500 text-white'
+                          : isCurrent
+                          ? 'bg-amber-500 border-amber-500 text-white animate-pulse'
+                          : 'bg-background border-muted text-muted-foreground'
+                      }`}
+                    >
+                      {isDone ? (
+                        <CheckCircle2 className="h-3 w-3" />
+                      ) : (
+                        <span className="text-[10px] font-bold">{stepNum}</span>
+                      )}
+                    </div>
+                    {/* التسمية */}
+                    <p
+                      className={`text-[10px] text-center mt-1 leading-tight ${
+                        isDone ? 'font-semibold' : 'text-muted-foreground'
+                      }`}
+                    >
+                      {/* عرض "بانتظار الدفع" للمرحلة 2 إذا لم يُدفع */}
+                      {stepNum === 2 && !isPaid && !isDone
+                        ? 'بانتظار الدفع'
+                        : step.label}
+                    </p>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="border-t pt-3 text-center">
+            <Badge className="bg-red-500 text-white">
+              <X className="h-3 w-3 ml-1" /> تم إلغاء الطلب
+            </Badge>
+          </div>
+        )}
+
+        {/* معلومات سفلية */}
+        <div className="border-t pt-2 flex justify-between items-center text-xs">
+          <span className="text-muted-foreground">{formatDateTime(order.createdAt)}</span>
+          <span className="font-bold">{formatCurrency(order.total)}</span>
+        </div>
+
+        <Button variant="outline" size="sm" className="w-full" onClick={onView}>
+          <Eye className="h-4 w-4 ml-1" /> عرض التفاصيل
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ============ بطاقة طلب مدفوع اليوم ============
+function PaidOrderCard({ order, onView }: {
+  order: CustomerOrder
+  onView: () => void
+}) {
+  const paymentTime = order.confirmedAt || order.acceptedAt || order.updatedAt
+  return (
+    <Card>
+      <CardContent className="p-4 space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-mono font-bold text-sm truncate">{order.orderNumber}</p>
+            <p className="text-xs text-muted-foreground truncate">
+              {order.customerName || 'زبون'}
+              {order.tableNumber && ` • طاولة ${order.tableNumber}`}
+            </p>
+          </div>
+          <Badge className="bg-emerald-500 text-white text-xs flex-shrink-0">
+            <CheckCircle2 className="h-3 w-3 ml-1" /> مدفوع
+          </Badge>
+        </div>
+
+        <div className="border-t pt-2 flex justify-between items-center">
+          <div>
+            <p className="text-xs text-muted-foreground">المبلغ</p>
+            <p className="font-bold text-emerald-600">{formatCurrency(order.total)}</p>
+          </div>
+          <div className="text-left">
+            <p className="text-xs text-muted-foreground">وقت الدفع</p>
+            <p className="text-xs">{formatDateTime(paymentTime)}</p>
+          </div>
+        </div>
+
+        <Button variant="outline" size="sm" className="w-full" onClick={onView}>
+          <Eye className="h-4 w-4 ml-1" /> عرض التفاصيل
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ============ تفاصيل الطلب (في نافذة منبثقة) ============
+function OrderDetails({ order }: { order: CustomerOrder }) {
+  return (
+    <div className="space-y-4">
+      {/* المعلومات الأساسية */}
+      <div className="grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <p className="text-muted-foreground text-xs">رقم الطلب</p>
+          <p className="font-bold font-mono">{order.orderNumber}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground text-xs">الحالة</p>
+          {STATUS_CONFIG[order.status] && (
+            <Badge className={`${STATUS_CONFIG[order.status].color} text-white`}>
+              {STATUS_CONFIG[order.status].icon}
+              {STATUS_CONFIG[order.status].label}
+            </Badge>
+          )}
+        </div>
+        <div>
+          <p className="text-muted-foreground text-xs">الزبون</p>
+          <p>{order.customerName || '-'}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground text-xs">الهاتف</p>
+          <p dir="ltr" className="text-right">{order.customerPhone || '-'}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground text-xs">الطاولة</p>
+          <p>{order.tableNumber || '-'}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground text-xs">نوع الطلب</p>
+          <p>{order.orderType === 'takeaway' ? 'سفري' : 'داخل المحل'}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground text-xs">طريقة الدفع</p>
+          <p>
+            {order.paymentMethod === 'cash' ? 'نقداً'
+              : order.paymentMethod === 'wallet' ? 'محفظة'
+              : order.paymentMethod === 'card' ? 'بطاقة'
+              : order.paymentMethod === 'transfer' ? 'تحويل'
+              : order.paymentMethod}
+          </p>
+        </div>
+        <div>
+          <p className="text-muted-foreground text-xs">حالة الدفع</p>
+          {PAYMENT_STATUS_CONFIG[order.paymentStatus] && (
+            <Badge className={`${PAYMENT_STATUS_CONFIG[order.paymentStatus].color} text-white`}>
+              {PAYMENT_STATUS_CONFIG[order.paymentStatus].label}
+            </Badge>
+          )}
+        </div>
+        {order.cashierCode && (
+          <div>
+            <p className="text-muted-foreground text-xs">كود الكاشير</p>
+            <p className="font-mono">{order.cashierCode}</p>
+          </div>
+        )}
+        <div>
+          <p className="text-muted-foreground text-xs">تاريخ الطلب</p>
+          <p>{formatDateTime(order.createdAt)}</p>
+        </div>
+      </div>
+
+      {/* البنود */}
+      <div className="border-t pt-3">
+        <p className="font-bold mb-2">البنود ({order.items.length})</p>
+        <div className="space-y-2 max-h-60 overflow-y-auto">
+          {order.items.map((item, i) => (
+            <div key={i} className="flex items-start justify-between gap-2 text-sm border-b pb-2">
+              <div className="flex-1 min-w-0">
+                <p>
+                  <span className="font-bold text-primary">{item.quantity}×</span>{' '}
+                  {item.name}
+                </p>
+                {item.notes && (
+                  <p className="text-xs text-amber-600">ملاحظة: {item.notes}</p>
+                )}
+                {item.customizations && (
+                  <p className="text-xs text-muted-foreground">
+                    {(() => {
+                      try {
+                        const cs = JSON.parse(item.customizations)
+                        const vals = Object.values(cs).flat() as Array<{ name?: string }>
+                        return vals.map(c => c.name).filter(Boolean).join('، ')
+                      } catch {
+                        return null
+                      }
+                    })()}
+                  </p>
+                )}
+              </div>
+              <span className="font-medium flex-shrink-0">{formatCurrency(item.total)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* الإجمالي */}
+      <div className="border-t pt-3 space-y-1">
+        <div className="flex justify-between text-sm">
+          <span className="text-muted-foreground">المجموع الفرعي</span>
+          <span>{formatCurrency(order.subtotal)}</span>
+        </div>
+        {order.tip > 0 && (
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">الإكرامية</span>
+            <span>{formatCurrency(order.tip)}</span>
+          </div>
+        )}
+        <div className="flex justify-between font-bold text-lg">
+          <span>الإجمالي</span>
+          <span>{formatCurrency(order.total)}</span>
+        </div>
+      </div>
     </div>
   )
 }

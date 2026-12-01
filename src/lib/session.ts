@@ -20,7 +20,9 @@ export type SessionUser = {
   name: string
   role: string
   jobTitle: string | null
+  cashierCode: string | null
   permissions: Record<string, boolean>
+  lastLogin: Date | null
 }
 
 // إنشاء جلسة جديدة للمستخدم - تُرجع الـ token
@@ -86,7 +88,7 @@ export async function getSessionUser(request: Request): Promise<SessionUser | nu
       where: { token },
       include: {
         user: {
-          select: { id: true, username: true, name: true, role: true, isActive: true, jobTitle: true, permissions: true },
+          select: { id: true, username: true, name: true, role: true, isActive: true, jobTitle: true, cashierCode: true, lastLogin: true, permissions: true },
         },
       },
     })
@@ -116,6 +118,8 @@ export async function getSessionUser(request: Request): Promise<SessionUser | nu
       name: session.user.name,
       role: session.user.role,
       jobTitle: session.user.jobTitle,
+      cashierCode: session.user.cashierCode,
+      lastLogin: session.user.lastLogin,
       permissions,
     }
   } catch (e) {

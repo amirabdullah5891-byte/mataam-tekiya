@@ -33,11 +33,17 @@ export async function PUT(
 
     const { id } = await params
     const body = await request.json()
-    const { status } = body
+    const { status, paymentStatus } = body
 
     const validStatuses = ['pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled']
     if (!validStatuses.includes(status)) {
       return NextResponse.json({ error: 'حالة غير صالحة' }, { status: 400 })
+    }
+
+    // التحقق من حالة الدفع إن وُجدت
+    const validPaymentStatuses = ['pending', 'paid', 'failed']
+    if (paymentStatus && !validPaymentStatuses.includes(paymentStatus)) {
+      return NextResponse.json({ error: 'حالة دفع غير صالحة' }, { status: 400 })
     }
 
     const existing = await db.customerOrder.findUnique({
@@ -50,14 +56,26 @@ export async function PUT(
 
     const data: {
       status: string
+      paymentStatus?: string
       acceptedById?: string
       acceptedAt?: Date
+      confirmedAt?: Date
       completedAt?: Date
     } = { status }
+
+    // تحديث حالة الدفع إن أُرسلت (مثلاً عند استلام الكاشير للدفع)
+    if (paymentStatus) {
+      data.paymentStatus = paymentStatus
+    }
 
     if (status === 'confirmed' && !existing.acceptedById) {
       data.acceptedById = user.id
       data.acceptedAt = new Date()
+    }
+
+    // عند التأكيد، نسجّل وقت التأكيد (يُستخدم كوقت للدفع عند استلام الكاشير)
+    if (status === 'confirmed' && !existing.confirmedAt) {
+      data.confirmedAt = new Date()
     }
 
     if (status === 'completed') {
@@ -215,9 +233,16 @@ export async function PUT(
       action: 'order_status_change',
       entityType: 'customer_order',
       entityId: id,
-      description: `تغيير حالة الطلب ${existing.orderNumber} إلى ${status}`,
+      description: `تغيير حالة الطلب ${existing.orderNumber} إلى ${status}${paymentStatus ? ` (دفع: ${paymentStatus})` : ''}`,
       userId: user.id,
-      metadata: { orderNumber: existing.orderNumber, oldStatus: existing.status, newStatus: status, total: existing.total },
+      metadata: {
+        orderNumber: existing.orderNumber,
+        oldStatus: existing.status,
+        newStatus: status,
+        oldPaymentStatus: existing.paymentStatus,
+        newPaymentStatus: paymentStatus || existing.paymentStatus,
+        total: existing.total,
+      },
     })
 
     return NextResponse.json(updated)
