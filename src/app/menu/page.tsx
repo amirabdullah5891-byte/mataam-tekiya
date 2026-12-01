@@ -1,10 +1,16 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import {
   ShoppingCart, Search, Plus, Minus, X, Loader2, Utensils,
   MapPin, Phone, CheckCircle2, Wallet, ArrowLeft, Star, Bell,
   MessageSquare, AlertCircle, RefreshCw,
+  // أيقونات الميزات الجديدة
+  Play, Pause, Volume2, VolumeX, Video, Image as ImageIcon,
+  Flame, Leaf, Wheat, Sparkles, ChefHat, TrendingUp, Tag, Crown,
+  Bot, Package, Gift, Award, ChevronLeft, ChevronRight,
+  Mic, Square, Info, Heart, ShoppingCart as CartIcon,
+  Languages, Trophy, Coins, User, Lock,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,22 +25,70 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Progress } from '@/components/ui/progress'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
 import { toast } from 'sonner'
 import { formatCurrency } from '@/lib/format'
 import { RESTAURANT_INFO } from '@/lib/restaurant'
 import { getDishImage, getCategoryIcon, getCategoryColor } from '@/lib/dish-images'
 
+// ============================================================
+//                    الأنواع (Types)
+// ============================================================
+
+type Language = 'ar' | 'en' | 'fr'
+
+type Customization = {
+  id: string
+  type: string // addon | size | spice_level | option
+  name: string
+  nameEn?: string | null
+  price: number
+  isRequired: boolean
+  sortOrder: number
+  isActive: boolean
+}
+
 type MenuItem = {
   id: string
   name: string
+  nameEn?: string | null
+  nameFr?: string | null
   category: string
   price: number
+  discountedPrice?: number
+  discountPercent?: number
   description: string | null
+  descriptionEn?: string | null
+  descriptionFr?: string | null
   imageUrl: string | null
+  videoUrl?: string | null
   prepTime: number | null
   isAvailable: boolean
+  // الشارات الذكية
+  isVegetarian?: boolean
+  isSpicy?: boolean
+  isGlutenFree?: boolean
+  isNew?: boolean
+  isChefSpecial?: boolean
+  isBestSeller?: boolean
+  // المعلومات الغذائية
+  calories?: number | null
+  protein?: number | null
+  carbs?: number | null
+  fat?: number | null
+  ingredients?: string | null
+  story?: string | null
+  // التقييم
   avgRating: number
   totalReviews: number
+  // التخصيصات
+  customizations?: Customization[]
 }
 
 type CartItem = {
@@ -43,6 +97,8 @@ type CartItem = {
   price: number
   quantity: number
   notes?: string
+  customizations?: { id: string; name: string; price: number; type: string }[]
+  customizationsPrice?: number
 }
 
 type Review = {
@@ -61,7 +117,409 @@ type Notification = {
   createdAt: string
 }
 
+type RecommendationSet = {
+  personalized: MenuItem[]
+  bestSellers: MenuItem[]
+  topRated: MenuItem[]
+  chefSpecials: MenuItem[]
+  newDishes: MenuItem[]
+}
+
+type TrackedOrder = {
+  orderNumber: string
+  status: string
+  total: number
+  paymentMethod: string
+  paymentStatus: string
+  orderType: string
+  itemCount: number
+  createdAt: string
+  completedAt?: string | null
+  items: { name: string; quantity: number; total: number }[]
+}
+
+type LoyaltyInfo = {
+  customer: {
+    id: string
+    name: string | null
+    phone: string
+    loyaltyPoints: number
+    pointsValue: number
+    tier: string
+    tierLabel: string
+    nextTier: string | null
+    nextTierLabel: string | null
+    totalSpent: number
+    totalOrders: number
+    balance: number
+    progressToNext: number
+    remainingToNext: number
+    memberSince: string
+  } | null
+  rewards?: { id: string; name: string; pointsCost: number; value: number; icon: string; available: boolean }[]
+  message?: string
+}
+
+type AIResult = {
+  recommendations: (MenuItem & { matchScore?: number })[]
+  bundle?: {
+    name: string
+    items: (MenuItem & { quantity: number })[]
+    totalPrice: number
+    savings: number
+  } | null
+  message: string
+  criteria: { mood: string; peopleCount: number; budget: number; weather: string; mealTime: string }
+}
+
+// ============================================================
+//                ترجمة الواجهة (i18n)
+// ============================================================
+
+const UI_TEXTS: Record<Language, Record<string, string>> = {
+  ar: {
+    back: 'العودة',
+    search: 'ابحث عن طبق...',
+    all: 'الكل',
+    add: 'إضافة',
+    addToCart: 'أضف للسلة',
+    cart: 'سلة الطلبات',
+    cartEmpty: 'السلة فارغة',
+    continue: 'متابعة الطلب',
+    total: 'الإجمالي',
+    reviewCart: 'راجع طلبك قبل الإرسال',
+    name: 'الاسم',
+    phone: 'رقم الهاتف',
+    tableNumber: 'رقم الطاولة',
+    waiter: 'اسم الويتر/الكاشير (اختياري)',
+    notes: 'ملاحظات',
+    paymentMethod: 'طريقة الدفع',
+    cash: 'نقداً',
+    wallet: 'المحفظة',
+    dineIn: 'داخل المحل',
+    takeaway: 'سفري',
+    address: 'عنوان التوصيل',
+    sendOrder: 'إرسال الطلب',
+    orderReceived: 'تم استلام طلبك!',
+    continueBrowsing: 'متابعة التصفح',
+    reviews: 'تقييمات',
+    noReviews: 'لا توجد تقييمات بعد',
+    addReview: 'أضف تقييمك',
+    rate: 'التقييم',
+    comment: 'التعليق',
+    sendReview: 'إرسال التقييم',
+    cancel: 'إلغاء',
+    notifications: 'الإشعارات',
+    noNotifications: 'لا توجد إشعارات',
+    notAvailable: 'غير متاح حالياً',
+    noItems: 'لا توجد أصناف متاحة',
+    loading: 'جاري تحميل القائمة...',
+    retry: 'إعادة المحاولة',
+    orderType: 'نوع الطلب',
+    tip: 'إكرامية',
+    custom: 'مخصص',
+    confirmOrder: 'تأكيد الطلب',
+    orderSummary: 'ملخص الطلب',
+    walletPin: 'كلمة مرور المحفظة',
+    // توصيات
+    recommendations: 'ننصح بـ',
+    chefPicks: 'اختيارات الشيف',
+    bestSellers: 'الأكثر مبيعاً',
+    topRated: 'الأعلى تقييماً',
+    newDishes: 'جديد',
+    // مساعد AI
+    aiSuggest: 'اقترح لي',
+    peopleCount: 'كم عددكم؟',
+    mood: 'ما مزاجك؟',
+    mealTime: 'ما وجبتك؟',
+    weather: 'كيف الطقس؟',
+    budget: 'ميزانيتك؟',
+    hungry: 'جائع',
+    light: 'خفيف',
+    celebratory: 'احتفالي',
+    healthy: 'صحي',
+    spicy: 'حار',
+    breakfast: 'فطور',
+    lunch: 'غداء',
+    dinner: 'عشاء',
+    snack: 'سناك',
+    hot: 'حار',
+    cold: 'بارد',
+    rainy: 'ممطر',
+    suggest: 'اقترح الآن',
+    matchScore: 'نسبة التطابق',
+    bundle: 'باقة مقترحة',
+    // تتبع
+    trackOrder: 'تتبع طلبي',
+    orderTracking: 'تتبع الطلبات',
+    enterPhone: 'أدخل رقم هاتفك',
+    track: 'تتبع',
+    noOrders: 'لا توجد طلبات',
+    rateOrder: 'تقييم الطلب',
+    // ولاء
+    loyalty: 'عضوية التكية',
+    points: 'نقاط',
+    memberSince: 'عضو منذ',
+    availableRewards: 'المكافآت المتاحة',
+    lockedRewards: 'مكافآت قادمة',
+    // تخصيص
+    addons: 'إضافات',
+    size: 'الحجم',
+    spiceLevel: 'مستوى الحراوة',
+    options: 'خيارات',
+    finalPrice: 'السعر النهائي',
+    // تفاصيل الطبق
+    ingredients: 'المكونات',
+    nutrition: 'المعلومات الغذائية',
+    calories: 'سعرات',
+    protein: 'بروتين',
+    carbs: 'كربو',
+    fatDh: 'دهون',
+    dishStory: 'قصة الطبق',
+    // TTS
+    readAloud: 'اقرأ لي',
+    stopReading: 'إيقاف القراءة',
+    // video
+    showVideo: 'عرض الفيديو',
+    showImage: 'عرض الصورة',
+  },
+  en: {
+    back: 'Back',
+    search: 'Search for a dish...',
+    all: 'All',
+    add: 'Add',
+    addToCart: 'Add to cart',
+    cart: 'Cart',
+    cartEmpty: 'Cart is empty',
+    continue: 'Continue',
+    total: 'Total',
+    reviewCart: 'Review your order',
+    name: 'Name',
+    phone: 'Phone number',
+    tableNumber: 'Table number',
+    waiter: 'Waiter name (optional)',
+    notes: 'Notes',
+    paymentMethod: 'Payment method',
+    cash: 'Cash',
+    wallet: 'Wallet',
+    dineIn: 'Dine-in',
+    takeaway: 'Takeaway',
+    address: 'Delivery address',
+    sendOrder: 'Send order',
+    orderReceived: 'Order received!',
+    continueBrowsing: 'Continue browsing',
+    reviews: 'Reviews',
+    noReviews: 'No reviews yet',
+    addReview: 'Add your review',
+    rate: 'Rating',
+    comment: 'Comment',
+    sendReview: 'Send review',
+    cancel: 'Cancel',
+    notifications: 'Notifications',
+    noNotifications: 'No notifications',
+    notAvailable: 'Not available',
+    noItems: 'No items available',
+    loading: 'Loading menu...',
+    retry: 'Retry',
+    orderType: 'Order type',
+    tip: 'Tip',
+    custom: 'Custom',
+    confirmOrder: 'Confirm order',
+    orderSummary: 'Order summary',
+    walletPin: 'Wallet PIN',
+    recommendations: 'We recommend',
+    chefPicks: 'Chef picks',
+    bestSellers: 'Best sellers',
+    topRated: 'Top rated',
+    newDishes: 'New dishes',
+    aiSuggest: 'Suggest for me',
+    peopleCount: 'How many people?',
+    mood: "What's your mood?",
+    mealTime: 'Which meal?',
+    weather: 'How is the weather?',
+    budget: 'Your budget?',
+    hungry: 'Hungry',
+    light: 'Light',
+    celebratory: 'Celebratory',
+    healthy: 'Healthy',
+    spicy: 'Spicy',
+    breakfast: 'Breakfast',
+    lunch: 'Lunch',
+    dinner: 'Dinner',
+    snack: 'Snack',
+    hot: 'Hot',
+    cold: 'Cold',
+    rainy: 'Rainy',
+    suggest: 'Suggest now',
+    matchScore: 'Match score',
+    bundle: 'Suggested bundle',
+    trackOrder: 'Track order',
+    orderTracking: 'Order tracking',
+    enterPhone: 'Enter your phone',
+    track: 'Track',
+    noOrders: 'No orders',
+    rateOrder: 'Rate order',
+    loyalty: 'Tekiya Membership',
+    points: 'points',
+    memberSince: 'Member since',
+    availableRewards: 'Available rewards',
+    lockedRewards: 'Upcoming rewards',
+    addons: 'Add-ons',
+    size: 'Size',
+    spiceLevel: 'Spice level',
+    options: 'Options',
+    finalPrice: 'Final price',
+    ingredients: 'Ingredients',
+    nutrition: 'Nutrition facts',
+    calories: 'Calories',
+    protein: 'Protein',
+    carbs: 'Carbs',
+    fatDh: 'Fat',
+    dishStory: 'Dish story',
+    readAloud: 'Read aloud',
+    stopReading: 'Stop reading',
+    showVideo: 'Show video',
+    showImage: 'Show image',
+  },
+  fr: {
+    back: 'Retour',
+    search: 'Rechercher un plat...',
+    all: 'Tout',
+    add: 'Ajouter',
+    addToCart: 'Ajouter au panier',
+    cart: 'Panier',
+    cartEmpty: 'Le panier est vide',
+    continue: 'Continuer',
+    total: 'Total',
+    reviewCart: 'Vérifiez votre commande',
+    name: 'Nom',
+    phone: 'Téléphone',
+    tableNumber: 'Numéro de table',
+    waiter: 'Nom du serveur (optionnel)',
+    notes: 'Notes',
+    paymentMethod: 'Méthode de paiement',
+    cash: 'Espèces',
+    wallet: 'Portefeuille',
+    dineIn: 'Sur place',
+    takeaway: 'À emporter',
+    address: 'Adresse de livraison',
+    sendOrder: 'Envoyer la commande',
+    orderReceived: 'Commande reçue!',
+    continueBrowsing: 'Continuer la navigation',
+    reviews: 'Avis',
+    noReviews: "Pas d'avis",
+    addReview: 'Ajouter un avis',
+    rate: 'Note',
+    comment: 'Commentaire',
+    sendReview: 'Envoyer',
+    cancel: 'Annuler',
+    notifications: 'Notifications',
+    noNotifications: 'Aucune notification',
+    notAvailable: 'Indisponible',
+    noItems: 'Aucun plat disponible',
+    loading: 'Chargement du menu...',
+    retry: 'Réessayer',
+    orderType: 'Type de commande',
+    tip: 'Pourboire',
+    custom: 'Personnalisé',
+    confirmOrder: 'Confirmer',
+    orderSummary: 'Récapitulatif',
+    walletPin: 'Code portefeuille',
+    recommendations: 'Nous recommandons',
+    chefPicks: 'Choix du chef',
+    bestSellers: 'Meilleures ventes',
+    topRated: 'Mieux notés',
+    newDishes: 'Nouveautés',
+    aiSuggest: 'Suggérer',
+    peopleCount: 'Combien de personnes?',
+    mood: 'Votre humeur?',
+    mealTime: 'Quel repas?',
+    weather: 'Comment est le temps?',
+    budget: 'Votre budget?',
+    hungry: 'Affamé',
+    light: 'Léger',
+    celebratory: 'Festif',
+    healthy: 'Sain',
+    spicy: 'Épicé',
+    breakfast: 'Petit-déjeuner',
+    lunch: 'Déjeuner',
+    dinner: 'Dîner',
+    snack: 'Collation',
+    hot: 'Chaud',
+    cold: 'Froid',
+    rainy: 'Pluvieux',
+    suggest: 'Suggérer',
+    matchScore: 'Compatibilité',
+    bundle: 'Menu suggéré',
+    trackOrder: 'Suivre',
+    orderTracking: 'Suivi de commande',
+    enterPhone: 'Votre téléphone',
+    track: 'Suivre',
+    noOrders: 'Aucune commande',
+    rateOrder: 'Évaluer',
+    loyalty: 'Membre Tekiya',
+    points: 'points',
+    memberSince: 'Membre depuis',
+    availableRewards: 'Récompenses disponibles',
+    lockedRewards: 'Récompenses à venir',
+    addons: 'Suppléments',
+    size: 'Taille',
+    spiceLevel: 'Niveau épicé',
+    options: 'Options',
+    finalPrice: 'Prix final',
+    ingredients: 'Ingrédients',
+    nutrition: 'Valeurs nutritionnelles',
+    calories: 'Calories',
+    protein: 'Protéines',
+    carbs: 'Glucides',
+    fatDh: 'Lipides',
+    dishStory: 'Histoire du plat',
+    readAloud: 'Lire à voix haute',
+    stopReading: 'Arrêter',
+    showVideo: 'Voir vidéo',
+    showImage: 'Voir image',
+  },
+}
+
+function t(lang: Language, key: string): string {
+  return UI_TEXTS[lang]?.[key] || UI_TEXTS.ar[key] || key
+}
+
+// الحصول على الاسم/الوصف باللغة المناسبة
+function getItemName(item: MenuItem, lang: Language): string {
+  if (lang === 'en' && item.nameEn) return item.nameEn
+  if (lang === 'fr' && item.nameFr) return item.nameFr
+  return item.name
+}
+function getItemDesc(item: MenuItem, lang: Language): string | null {
+  if (lang === 'en' && item.descriptionEn) return item.descriptionEn
+  if (lang === 'fr' && item.descriptionFr) return item.descriptionFr
+  return item.description
+}
+
+// ============================================================
+//                    المكوّن الرئيسي
+// ============================================================
+
 export default function MenuPage() {
+  // --- اللغة (تُحفظ في localStorage) ---
+  const [lang, setLang] = useState<Language>('ar')
+  useEffect(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('menu-lang') : null
+    if (saved === 'ar' || saved === 'en' || saved === 'fr') {
+      setLang(saved)
+      document.documentElement.lang = saved === 'en' ? 'en' : saved === 'fr' ? 'fr' : 'ar'
+      document.documentElement.dir = saved === 'ar' ? 'rtl' : 'ltr'
+    }
+  }, [])
+  const changeLang = (l: Language) => {
+    setLang(l)
+    if (typeof window !== 'undefined') localStorage.setItem('menu-lang', l)
+    document.documentElement.lang = l === 'en' ? 'en' : l === 'fr' ? 'fr' : 'ar'
+    document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr'
+  }
+
+  // --- المنيو الأساسي ---
   const [items, setItems] = useState<MenuItem[]>([])
   const [grouped, setGrouped] = useState<Record<string, MenuItem[]>>({})
   const [categories, setCategories] = useState<string[]>([])
@@ -69,24 +527,27 @@ export default function MenuPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState<string>('all')
+
+  // --- السلة والدفع ---
   const [cart, setCart] = useState<CartItem[]>([])
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [lastOrder, setLastOrder] = useState<any>(null)
-
-  // حقول الدفع
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [tableNumber, setTableNumber] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'wallet'>('cash')
   const [notes, setNotes] = useState('')
-  // حقول نوع الطلب
   const [orderType, setOrderType] = useState<'dine_in' | 'takeaway'>('dine_in')
   const [waiterName, setWaiterName] = useState('')
   const [address, setAddress] = useState('')
+  // الإكرامية وكلمة مرور المحفظة
+  const [tipPercent, setTipPercent] = useState<number>(0)
+  const [customTip, setCustomTip] = useState<string>('')
+  const [walletPin, setWalletPin] = useState('')
 
-  // التقييمات
+  // --- التقييمات ---
   const [reviewsOpen, setReviewsOpen] = useState<MenuItem | null>(null)
   const [reviewList, setReviewList] = useState<Review[]>([])
   const [reviewsLoading, setReviewsLoading] = useState(false)
@@ -97,10 +558,55 @@ export default function MenuPage() {
   const [reviewName, setReviewName] = useState('')
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
 
-  // الإشعارات
+  // --- الإشعارات ---
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [notifications, setNotifications] = useState<Notification[]>([])
 
+  // --- الميزة 6: التوصيات الذكية ---
+  const [recommendations, setRecommendations] = useState<RecommendationSet | null>(null)
+  const [recsLoading, setRecsLoading] = useState(false)
+  const [recTab, setRecTab] = useState<string>('chef')
+
+  // --- الميزة 3: التخصيصات ---
+  const [customizeItem, setCustomizeItem] = useState<MenuItem | null>(null)
+  const [customizeOpen, setCustomizeOpen] = useState(false)
+
+  // --- الميزة 16: تفاصيل الطبق التفاعلية ---
+  const [detailsItem, setDetailsItem] = useState<MenuItem | null>(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+
+  // --- الميزة 5: TTS (نطق اسم/وصف/سعر الطبق) ---
+  const [speakingId, setSpeakingId] = useState<string | null>(null)
+  const speakingRef = useRef<string | null>(null)
+
+  // --- الميزة 10: مساعد الذكاء الاصطناعي ---
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiMood, setAiMood] = useState('hungry')
+  const [aiPeople, setAiPeople] = useState('2')
+  const [aiMeal, setAiMeal] = useState('lunch')
+  const [aiWeather, setAiWeather] = useState('hot')
+  const [aiBudget, setAiBudget] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiResult, setAiResult] = useState<AIResult | null>(null)
+
+  // --- الميزة 11: تتبع الطلب المباشر ---
+  const [trackOpen, setTrackOpen] = useState(false)
+  const [trackPhone, setTrackPhone] = useState('')
+  const [trackOrders, setTrackOrders] = useState<TrackedOrder[]>([])
+  const [trackLoading, setTrackLoading] = useState(false)
+  const [trackError, setTrackError] = useState<string | null>(null)
+  const [rateOrderNumber, setRateOrderNumber] = useState<string | null>(null)
+  const [rateOrderValue, setRateOrderValue] = useState(5)
+  const [rateOrderFeedback, setRateOrderFeedback] = useState('')
+
+  // --- الميزة 15: الولاء ---
+  const [loyaltyOpen, setLoyaltyOpen] = useState(false)
+  const [loyaltyInfo, setLoyaltyInfo] = useState<LoyaltyInfo | null>(null)
+  const [loyaltyLoading, setLoyaltyLoading] = useState(false)
+
+  // ============================================================
+  //                جلب المنيو
+  // ============================================================
   const fetchMenu = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
@@ -122,7 +628,33 @@ export default function MenuPage() {
     fetchMenu()
   }, [fetchMenu])
 
-  // فحص الإشعارات عند إدخال رقم الهاتف
+  // جلب التوصيات عند تحميل الصفحة
+  const fetchRecommendations = useCallback(async () => {
+    setRecsLoading(true)
+    try {
+      const res = await fetch('/api/public/recommendations')
+      const json = await res.json()
+      setRecommendations({
+        personalized: json.personalized || [],
+        bestSellers: json.bestSellers || [],
+        topRated: json.topRated || [],
+        chefSpecials: json.chefSpecials || [],
+        newDishes: json.newDishes || [],
+      })
+    } catch {
+      // تجاهل
+    } finally {
+      setRecsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchRecommendations()
+  }, [fetchRecommendations])
+
+  // ============================================================
+  //                الإشعارات (كما هو)
+  // ============================================================
   const fetchNotifications = useCallback(async () => {
     if (!customerPhone.trim()) {
       setNotifications([])
@@ -143,72 +675,284 @@ export default function MenuPage() {
     }
   }, [customerPhone, fetchNotifications])
 
-  // تحديث الإشعارات تلقائياً كل 15 ثانية
   useEffect(() => {
     if (!customerPhone.trim() || customerPhone.length < 9) return
     const interval = setInterval(fetchNotifications, 15000)
     return () => clearInterval(interval)
   }, [customerPhone, fetchNotifications])
 
+  // ============================================================
+  //          الميزة 15: جلب بيانات الولاء
+  // ============================================================
+  const fetchLoyalty = useCallback(async () => {
+    if (!customerPhone.trim() || customerPhone.trim().length < 6) {
+      setLoyaltyInfo(null)
+      return
+    }
+    setLoyaltyLoading(true)
+    try {
+      const res = await fetch(`/api/public/loyalty?phone=${encodeURIComponent(customerPhone.trim())}`)
+      const json = await res.json()
+      setLoyaltyInfo(json)
+    } catch {
+      setLoyaltyInfo(null)
+    } finally {
+      setLoyaltyLoading(false)
+    }
+  }, [customerPhone])
+
+  // عند إدخال رقم هاتف صحيح، اجلب بيانات الولاء تلقائياً
+  useEffect(() => {
+    if (customerPhone.length >= 9) {
+      fetchLoyalty()
+    } else {
+      setLoyaltyInfo(null)
+    }
+  }, [customerPhone, fetchLoyalty])
+
+  // ============================================================
+  //                الفلترة
+  // ============================================================
   const filteredItems = items.filter(it => {
+    const name = getItemName(it, lang)
+    const desc = getItemDesc(it, lang) || ''
     const matchSearch = !search ||
-      it.name.toLowerCase().includes(search.toLowerCase()) ||
-      (it.description || '').toLowerCase().includes(search.toLowerCase())
+      name.toLowerCase().includes(search.toLowerCase()) ||
+      desc.toLowerCase().includes(search.toLowerCase())
     const matchCat = activeCategory === 'all' || it.category === activeCategory
     return matchSearch && matchCat
   })
 
+  // ============================================================
+  //                السلة
+  // ============================================================
   const cartCount = cart.reduce((s, it) => s + it.quantity, 0)
-  const cartTotal = cart.reduce((s, it) => s + it.price * it.quantity, 0)
+  const cartSubtotal = cart.reduce(
+    (s, it) => s + (it.price + (it.customizationsPrice || 0)) * it.quantity,
+    0
+  )
+  // حساب الإكرامية
+  const tipAmount = useMemo(() => {
+    if (tipPercent === -1) {
+      // مخصص
+      const v = parseFloat(customTip)
+      return isNaN(v) ? 0 : v
+    }
+    return (cartSubtotal * tipPercent) / 100
+  }, [tipPercent, customTip, cartSubtotal])
+  const cartTotal = cartSubtotal + tipAmount
 
-  const addToCart = (item: MenuItem) => {
+  // الميزة 3: فتح نافذة التخصيص عند الضغط على "أضف للسلة"
+  const handleAddClick = (item: MenuItem) => {
     if (!item.isAvailable) {
-      toast.error('هذا الصنف غير متاح حالياً')
+      toast.error(t(lang, 'notAvailable'))
       return
     }
+    // إذا كان له تخصيصات، افتح النافذة
+    if (item.customizations && item.customizations.length > 0) {
+      setCustomizeItem(item)
+      setCustomizeOpen(true)
+    } else {
+      // أضف مباشرة
+      addSimpleItem(item)
+    }
+  }
+
+  const addSimpleItem = (item: MenuItem) => {
+    const effectivePrice = item.discountedPrice ?? item.price
     setCart(prev => {
-      const existing = prev.find(c => c.menuItemId === item.id)
+      const existing = prev.find(c => c.menuItemId === item.id && !c.customizations?.length)
       if (existing) {
         return prev.map(c =>
-          c.menuItemId === item.id ? { ...c, quantity: c.quantity + 1 } : c
+          c.menuItemId === item.id && !c.customizations?.length
+            ? { ...c, quantity: c.quantity + 1 }
+            : c
         )
       }
       return [...prev, {
         menuItemId: item.id,
-        name: item.name,
-        price: item.price,
+        name: getItemName(item, lang),
+        price: effectivePrice,
         quantity: 1,
       }]
     })
-    toast.success(`أضيف: ${item.name}`)
+    toast.success(`${t(lang, 'add')}: ${getItemName(item, lang)}`)
   }
 
-  const updateQty = (menuItemId: string, delta: number) => {
+  // إضافة بند مخصص (من نافذة التخصيص)
+  const addCustomizedItem = (
+    item: MenuItem,
+    selectedCustomizations: Customization[],
+    customNotes: string
+  ) => {
+    const effectivePrice = item.discountedPrice ?? item.price
+    const customizationsPrice = selectedCustomizations.reduce((s, c) => s + c.price, 0)
+    const newCartItem: CartItem = {
+      menuItemId: item.id,
+      name: getItemName(item, lang),
+      price: effectivePrice,
+      quantity: 1,
+      customizations: selectedCustomizations.map(c => ({
+        id: c.id,
+        name: c.name,
+        price: c.price,
+        type: c.type,
+      })),
+      customizationsPrice,
+      notes: customNotes.trim() || undefined,
+    }
+    setCart(prev => [...prev, newCartItem])
+    toast.success(`${t(lang, 'add')}: ${getItemName(item, lang)}`)
+    setCustomizeOpen(false)
+    setCustomizeItem(null)
+  }
+
+  const updateQty = (index: number, delta: number) => {
     setCart(prev =>
       prev
-        .map(c =>
-          c.menuItemId === menuItemId
-            ? { ...c, quantity: Math.max(0, c.quantity + delta) }
-            : c
-        )
+        .map((c, i) => i === index ? { ...c, quantity: Math.max(0, c.quantity + delta) } : c)
         .filter(c => c.quantity > 0)
     )
   }
 
-  const removeFromCart = (menuItemId: string) => {
-    setCart(prev => prev.filter(c => c.menuItemId !== menuItemId))
+  const removeFromCart = (index: number) => {
+    setCart(prev => prev.filter((_, i) => i !== index))
   }
 
+  // ============================================================
+  //                الميزة 5: تحويل النص إلى كلام (TTS)
+  // ============================================================
+  const speakItem = (item: MenuItem) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      toast.error('المتصفح لا يدعم القراءة الصوتية')
+      return
+    }
+    // إذا كان نفس البند قيد القراءة، أوقفه
+    if (speakingRef.current === item.id) {
+      window.speechSynthesis.cancel()
+      setSpeakingId(null)
+      speakingRef.current = null
+      return
+    }
+    window.speechSynthesis.cancel()
+    const name = getItemName(item, lang)
+    const desc = getItemDesc(item, lang) || ''
+    const effectivePrice = item.discountedPrice ?? item.price
+    const text = `${name}. ${desc}. السعر ${effectivePrice} جنيه سوداني.`
+    const utter = new SpeechSynthesisUtterance(text)
+    utter.lang = lang === 'ar' ? 'ar-SA' : lang === 'en' ? 'en-US' : 'fr-FR'
+    utter.rate = 0.95
+    utter.onend = () => {
+      setSpeakingId(null)
+      speakingRef.current = null
+    }
+    utter.onerror = () => {
+      setSpeakingId(null)
+      speakingRef.current = null
+    }
+    speakingRef.current = item.id
+    setSpeakingId(item.id)
+    window.speechSynthesis.speak(utter)
+  }
+
+  // إيقاف كل القراءات عند إغلاق النوافذ
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel()
+      }
+    }
+  }, [])
+
+  // ============================================================
+  //                الميزة 10: مساعد الذكاء الاصطناعي
+  // ============================================================
+  const submitAI = async () => {
+    setAiLoading(true)
+    setAiResult(null)
+    try {
+      const res = await fetch('/api/public/ai-suggest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mood: aiMood,
+          peopleCount: parseInt(aiPeople) || 1,
+          budget: aiBudget ? parseFloat(aiBudget) : undefined,
+          weather: aiWeather,
+          mealTime: aiMeal,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'فشل في توليد الاقتراحات')
+      setAiResult(json)
+    } catch (e: any) {
+      toast.error(e.message || 'فشل في توليد الاقتراحات')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  // ============================================================
+  //                الميزة 11: تتبع الطلب
+  // ============================================================
+  const fetchTrackedOrders = async () => {
+    if (!trackPhone.trim()) {
+      setTrackError(t(lang, 'enterPhone'))
+      return
+    }
+    setTrackLoading(true)
+    setTrackError(null)
+    try {
+      const res = await fetch(`/api/public/order-tracking?phone=${encodeURIComponent(trackPhone.trim())}`)
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'فشل في جلب الطلبات')
+      setTrackOrders(json.orders || [])
+    } catch (e: any) {
+      setTrackError(e.message)
+      setTrackOrders([])
+    } finally {
+      setTrackLoading(false)
+    }
+  }
+
+  const submitOrderRating = async () => {
+    if (!rateOrderNumber) return
+    try {
+      const res = await fetch('/api/public/order-rating', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderNumber: rateOrderNumber,
+          rating: rateOrderValue,
+          feedback: rateOrderFeedback,
+          customerPhone: trackPhone || customerPhone,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error)
+      toast.success(json.message || 'شكراً لتقييمك!')
+      setRateOrderNumber(null)
+      setRateOrderFeedback('')
+      setRateOrderValue(5)
+      // إعادة جلب
+      if (trackPhone) fetchTrackedOrders()
+    } catch (e: any) {
+      toast.error(e.message || 'فشل في إرسال التقييم')
+    }
+  }
+
+  // ============================================================
+  //                إرسال الطلب
+  // ============================================================
   const handleSubmitOrder = async () => {
     if (cart.length === 0) {
-      toast.error('السلة فارغة')
+      toast.error(t(lang, 'cartEmpty'))
       return
     }
     if (!customerPhone.trim() && paymentMethod === 'wallet') {
       toast.error('يجب إدخال رقم الهاتف للدفع من المحفظة')
       return
     }
-    // التحقق من بيانات السفري
     if (orderType === 'takeaway') {
       if (!customerPhone.trim()) {
         toast.error('رقم الهاتف مطلوب للطلبات السفرية')
@@ -234,6 +978,8 @@ export default function MenuPage() {
           orderType,
           waiterName: waiterName.trim(),
           address: address.trim(),
+          tip: tipAmount,
+          walletPin: paymentMethod === 'wallet' ? walletPin : undefined,
         }),
       })
       const json = await res.json()
@@ -247,6 +993,7 @@ export default function MenuPage() {
       setWaiterName(''); setAddress('')
       setPaymentMethod('cash')
       setOrderType('dine_in')
+      setTipPercent(0); setCustomTip(''); setWalletPin('')
       toast.success(json.message)
     } catch (e: any) {
       toast.error(e.message || 'فشل في إرسال الطلب')
@@ -255,7 +1002,7 @@ export default function MenuPage() {
     }
   }
 
-  // عرض تقييمات طبق
+  // التقييمات (من الكود الأصلي)
   const openReviews = async (item: MenuItem) => {
     setReviewsOpen(item)
     setReviewsLoading(true)
@@ -270,7 +1017,6 @@ export default function MenuPage() {
     }
   }
 
-  // فتح نافذة إضافة تقييم
   const openReviewDialog = (item: MenuItem) => {
     setReviewItem(item)
     setReviewRating(5)
@@ -302,7 +1048,7 @@ export default function MenuPage() {
       if (!res.ok) throw new Error(json.error)
       toast.success('شكراً لك! تم إضافة تقييمك')
       setReviewDialogOpen(false)
-      fetchMenu() // إعادة تحديث القائمة بمتوسط التقييم الجديد
+      fetchMenu()
       if (reviewsOpen?.id === reviewItem.id) {
         openReviews(reviewItem)
       }
@@ -315,11 +1061,14 @@ export default function MenuPage() {
 
   const unreadCount = notifications.length
 
+  // ============================================================
+  //                العرض (JSX)
+  // ============================================================
   return (
     <div className="min-h-screen bg-gradient-to-b from-accent/20 to-background">
       {/* لافتة المطعم في الأعلى */}
       <div className="w-full bg-black">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        { }
         <img
           src="/menu-banner.png"
           alt="لافتة مطعم التكية"
@@ -333,24 +1082,46 @@ export default function MenuPage() {
           <div className="flex items-center justify-between gap-3">
             <a href="/" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-4 w-4" />
-              العودة
+              {t(lang, 'back')}
             </a>
             <div className="text-center flex-1">
               <h1 className="text-base font-bold">{RESTAURANT_INFO.name}</h1>
               <p className="text-xs text-primary">{RESTAURANT_INFO.subtitle}</p>
             </div>
-            <button
-              onClick={() => setNotificationsOpen(true)}
-              className="relative p-2 rounded-lg hover:bg-muted transition-colors"
-              aria-label="الإشعارات"
-            >
-              <Bell className="h-5 w-5" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -left-1 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full h-4 min-w-4 px-1 flex items-center justify-center">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
+            <div className="flex items-center gap-1">
+              {/* الميزة 11: زر تتبع الطلب */}
+              <button
+                onClick={() => setTrackOpen(true)}
+                className="p-2 rounded-lg hover:bg-muted transition-colors"
+                aria-label={t(lang, 'trackOrder')}
+                title={t(lang, 'trackOrder')}
+              >
+                <Package className="h-5 w-5" />
+              </button>
+              {/* الميزة 15: زر الولاء */}
+              <button
+                onClick={() => { setLoyaltyOpen(true); fetchLoyalty() }}
+                className="p-2 rounded-lg hover:bg-muted transition-colors"
+                aria-label={t(lang, 'loyalty')}
+                title={t(lang, 'loyalty')}
+              >
+                <Crown className="h-5 w-5" />
+              </button>
+              {/* الميزة 7: تبديل اللغة */}
+              <LanguageSwitcher lang={lang} onChange={changeLang} />
+              <button
+                onClick={() => setNotificationsOpen(true)}
+                className="relative p-2 rounded-lg hover:bg-muted transition-colors"
+                aria-label={t(lang, 'notifications')}
+              >
+                <Bell className="h-5 w-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -left-1 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full h-4 min-w-4 px-1 flex items-center justify-center">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -381,19 +1152,62 @@ export default function MenuPage() {
         </div>
       )}
 
+      {/* الميزة 15: بطاقة الولاء المصغّرة عند إدخال الهاتف */}
+      {loyaltyInfo?.customer && (
+        <button
+          onClick={() => { setLoyaltyOpen(true) }}
+          className="w-full bg-gradient-to-l from-amber-50 to-yellow-50 border-b border-amber-200 px-4 py-3 text-right hover:bg-amber-100/50 transition-colors"
+        >
+          <div className="container mx-auto max-w-4xl flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <TierIcon tier={loyaltyInfo.customer.tier} className="h-9 w-9" />
+              <div>
+                <p className="text-sm font-bold text-amber-900">
+                  {t(lang, 'loyalty')} - {loyaltyInfo.customer.tierLabel}
+                </p>
+                <p className="text-xs text-amber-700">
+                  {loyaltyInfo.customer.loyaltyPoints} {t(lang, 'points')} · {formatCurrency(loyaltyInfo.customer.pointsValue)}
+                </p>
+              </div>
+            </div>
+            <div className="flex-1 max-w-32">
+              <Progress value={loyaltyInfo.customer.progressToNext} className="h-2" />
+              {loyaltyInfo.customer.nextTier && (
+                <p className="text-[10px] text-amber-600 mt-1 text-center">
+                  {formatCurrency(loyaltyInfo.customer.remainingToNext)} → {loyaltyInfo.customer.nextTierLabel}
+                </p>
+              )}
+            </div>
+          </div>
+        </button>
+      )}
+
+      {/* الميزة 6: قسم التوصيات الذكية */}
+      {!loading && !loadError && recommendations && (
+        <RecommendationsSection
+          recs={recommendations}
+          loading={recsLoading}
+          lang={lang}
+          recTab={recTab}
+          setRecTab={setRecTab}
+          onAdd={handleAddClick}
+          onDetails={(item) => { setDetailsItem(item); setDetailsOpen(true) }}
+        />
+      )}
+
       {/* البحث */}
       <div className="sticky top-[60px] z-20 bg-background/95 backdrop-blur border-b">
         <div className="container mx-auto px-4 py-3">
           <div className="relative">
             <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="ابحث عن طبق..."
+              placeholder={t(lang, 'search')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pr-9"
             />
           </div>
-          {/* فئات أفقية - محسّنة بالأيقونات */}
+          {/* فئات أفقية */}
           <div className="flex gap-2 mt-3 overflow-x-auto pb-2 scrollbar-thin">
             <button
               onClick={() => setActiveCategory('all')}
@@ -403,7 +1217,7 @@ export default function MenuPage() {
                   : 'bg-muted text-muted-foreground hover:bg-muted/80'
               }`}
             >
-              🍽️ الكل
+              🍽️ {t(lang, 'all')}
             </button>
             {categories.map(cat => (
               <button
@@ -428,20 +1242,20 @@ export default function MenuPage() {
         {loading ? (
           <div className="flex flex-col justify-center items-center py-20 gap-3">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-sm text-muted-foreground">جاري تحميل القائمة...</p>
+            <p className="text-sm text-muted-foreground">{t(lang, 'loading')}</p>
           </div>
         ) : loadError ? (
           <div className="py-20 text-center">
             <AlertCircle className="h-12 w-12 mx-auto mb-3 text-destructive" />
             <p className="text-destructive mb-4 px-4">{loadError}</p>
             <Button onClick={fetchMenu} variant="outline">
-              <RefreshCw className="h-4 w-4 ml-2" /> إعادة المحاولة
+              <RefreshCw className="h-4 w-4 ml-2" /> {t(lang, 'retry')}
             </Button>
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="py-20 text-center text-muted-foreground">
             <Utensils className="h-12 w-12 mx-auto mb-3 opacity-50" />
-            <p>لا توجد أصناف متاحة</p>
+            <p>{t(lang, 'noItems')}</p>
           </div>
         ) : (
           <div className="space-y-8">
@@ -459,9 +1273,13 @@ export default function MenuPage() {
                       <MenuItemCard
                         key={item.id}
                         item={item}
-                        onAdd={addToCart}
+                        lang={lang}
+                        speaking={speakingId === item.id}
+                        onAdd={handleAddClick}
                         onViewReviews={openReviews}
                         onAddReview={openReviewDialog}
+                        onSpeak={speakItem}
+                        onDetails={(it) => { setDetailsItem(it); setDetailsOpen(true) }}
                       />
                     ))}
                   </div>
@@ -480,9 +1298,13 @@ export default function MenuPage() {
                     <MenuItemCard
                       key={item.id}
                       item={item}
-                      onAdd={addToCart}
+                      lang={lang}
+                      speaking={speakingId === item.id}
+                      onAdd={handleAddClick}
                       onViewReviews={openReviews}
                       onAddReview={openReviewDialog}
+                      onSpeak={speakItem}
+                      onDetails={(it) => { setDetailsItem(it); setDetailsOpen(true) }}
                     />
                   ))}
                 </div>
@@ -502,57 +1324,138 @@ export default function MenuPage() {
           >
             <div className="flex items-center gap-2">
               <ShoppingCart className="h-5 w-5" />
-              <span className="font-medium">{cartCount} صنف</span>
+              <span className="font-medium">{cartCount} {lang === 'ar' ? 'صنف' : lang === 'fr' ? 'articles' : 'items'}</span>
             </div>
             <span className="font-bold">{formatCurrency(cartTotal)}</span>
           </Button>
         </div>
       )}
 
-      {/* نافذة السلة */}
+      {/* الميزة 10: زر مساعد الذكاء الاصطناعي العائم */}
+      <button
+        onClick={() => setAiOpen(true)}
+        className="fixed bottom-24 right-4 z-40 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:scale-110 transition-transform"
+        aria-label={t(lang, 'aiSuggest')}
+        title={t(lang, 'aiSuggest')}
+      >
+        <Bot className="h-6 w-6" />
+        <span className="absolute -top-1 -right-1 text-[10px] bg-amber-400 text-black rounded-full h-5 min-w-5 px-1 flex items-center justify-center font-bold">AI</span>
+      </button>
+
+      {/* ============================================================ */}
+      {/*                نافذة السلة (مع الميزة 20: إكرامية + دفع)     */}
+      {/* ============================================================ */}
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
         <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ShoppingCart className="h-5 w-5" /> سلة الطلبات
+              <ShoppingCart className="h-5 w-5" /> {t(lang, 'cart')}
             </DialogTitle>
-            <DialogDescription>راجع طلبك قبل الإرسال</DialogDescription>
+            <DialogDescription>{t(lang, 'reviewCart')}</DialogDescription>
           </DialogHeader>
 
           {cart.length === 0 ? (
-            <p className="text-center text-muted-foreground py-8">السلة فارغة</p>
+            <p className="text-center text-muted-foreground py-8">{t(lang, 'cartEmpty')}</p>
           ) : (
             <div className="space-y-3">
-              <ScrollArea className="max-h-[300px] -mx-2 px-2">
+              <ScrollArea className="max-h-[260px] -mx-2 px-2">
                 <div className="space-y-2">
-                  {cart.map(item => (
-                    <div key={item.menuItemId} className="flex items-center gap-2 p-2 rounded-lg bg-muted/50">
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm truncate">{item.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatCurrency(item.price)} × {item.quantity}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button size="sm" variant="outline" type="button" onClick={() => updateQty(item.menuItemId, -1)} className="h-7 w-7 p-0">
-                          <Minus className="h-3 w-3" />
-                        </Button>
-                        <span className="w-6 text-center text-sm font-medium">{item.quantity}</span>
-                        <Button size="sm" variant="outline" type="button" onClick={() => updateQty(item.menuItemId, 1)} className="h-7 w-7 p-0">
-                          <Plus className="h-3 w-3" />
-                        </Button>
-                        <Button size="sm" variant="ghost" type="button" onClick={() => removeFromCart(item.menuItemId)} className="h-7 w-7 p-0 text-destructive">
-                          <X className="h-3 w-3" />
-                        </Button>
+                  {cart.map((item, idx) => (
+                    <div key={idx} className="p-2 rounded-lg bg-muted/50">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-sm truncate">{item.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatCurrency(item.price + (item.customizationsPrice || 0))} × {item.quantity}
+                          </p>
+                          {/* عرض التخصيصات المختارة */}
+                          {item.customizations && item.customizations.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {item.customizations.map(c => (
+                                <span key={c.id} className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded">
+                                  {c.name}
+                                  {c.price > 0 && ` +${formatCurrency(c.price)}`}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {item.notes && (
+                            <p className="text-[10px] text-amber-600 mt-1">📝 {item.notes}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button size="sm" variant="outline" type="button" onClick={() => updateQty(idx, -1)} className="h-7 w-7 p-0">
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                          <span className="w-6 text-center text-sm font-medium">{item.quantity}</span>
+                          <Button size="sm" variant="outline" type="button" onClick={() => updateQty(idx, 1)} className="h-7 w-7 p-0">
+                            <Plus className="h-3 w-3" />
+                          </Button>
+                          <Button size="sm" variant="ghost" type="button" onClick={() => removeFromCart(idx)} className="h-7 w-7 p-0 text-destructive">
+                            <X className="h-3 w-3" />
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   ))}
                 </div>
               </ScrollArea>
 
-              <div className="p-3 rounded-lg bg-muted">
-                <div className="flex justify-between font-bold text-base">
-                  <span>الإجمالي</span>
+              {/* الميزة 20: الإكرامية */}
+              <div className="p-3 rounded-lg bg-amber-50/60 border border-amber-100">
+                <Label className="text-xs font-medium mb-2 block">{t(lang, 'tip')}</Label>
+                <div className="flex gap-2 flex-wrap">
+                  {[
+                    { v: 0, label: '0%' },
+                    { v: 5, label: '5%' },
+                    { v: 10, label: '10%' },
+                    { v: 15, label: '15%' },
+                    { v: -1, label: t(lang, 'custom') },
+                  ].map(opt => (
+                    <button
+                      key={opt.v}
+                      type="button"
+                      onClick={() => setTipPercent(opt.v)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                        tipPercent === opt.v
+                          ? 'bg-primary text-primary-foreground shadow-sm'
+                          : 'bg-background border hover:bg-muted'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {tipPercent === -1 && (
+                  <Input
+                    type="number"
+                    value={customTip}
+                    onChange={(e) => setCustomTip(e.target.value)}
+                    placeholder={t(lang, 'custom')}
+                    className="mt-2 h-8 text-sm"
+                    dir="ltr"
+                  />
+                )}
+                {tipAmount > 0 && (
+                  <p className="text-xs text-amber-700 mt-2">
+                    {t(lang, 'tip')}: {formatCurrency(tipAmount)}
+                  </p>
+                )}
+              </div>
+
+              <div className="p-3 rounded-lg bg-muted space-y-1">
+                <div className="flex justify-between text-sm text-muted-foreground">
+                  <span>{lang === 'ar' ? 'المجموع الفرعي' : 'Subtotal'}</span>
+                  <span>{formatCurrency(cartSubtotal)}</span>
+                </div>
+                {tipAmount > 0 && (
+                  <div className="flex justify-between text-sm text-muted-foreground">
+                    <span>{t(lang, 'tip')}</span>
+                    <span>{formatCurrency(tipAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-base pt-1 border-t">
+                  <span>{t(lang, 'total')}</span>
                   <span className="text-primary">{formatCurrency(cartTotal)}</span>
                 </div>
               </div>
@@ -562,25 +1465,27 @@ export default function MenuPage() {
                 className="w-full"
                 size="lg"
               >
-                متابعة الطلب
+                {t(lang, 'continue')}
               </Button>
             </div>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* نافذة إتمام الطلب */}
+      {/* ============================================================ */}
+      {/*     نافذة إتمام الطلب (مع الميزة 20: دفع المحفظة + كلمة المرور) */}
+      {/* ============================================================ */}
       <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}>
         <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>إتمام الطلب</DialogTitle>
-            <DialogDescription>أدخل بياناتك لإرسال الطلب للمطعم</DialogDescription>
+            <DialogTitle>{t(lang, 'confirmOrder')}</DialogTitle>
+            <DialogDescription>{t(lang, 'orderSummary')}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
             {/* اختيار نوع الطلب */}
             <div className="space-y-2">
-              <Label>نوع الطلب</Label>
+              <Label>{t(lang, 'orderType')}</Label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -591,7 +1496,7 @@ export default function MenuPage() {
                 >
                   <div className="text-center">
                     <p className="text-2xl mb-1">🍽️</p>
-                    <p className="text-sm font-medium">داخل المحل</p>
+                    <p className="text-sm font-medium">{t(lang, 'dineIn')}</p>
                   </div>
                 </button>
                 <button
@@ -603,24 +1508,24 @@ export default function MenuPage() {
                 >
                   <div className="text-center">
                     <p className="text-2xl mb-1">🛍️</p>
-                    <p className="text-sm font-medium">سفري</p>
+                    <p className="text-sm font-medium">{t(lang, 'takeaway')}</p>
                   </div>
                 </button>
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="customerName">الاسم</Label>
+              <Label htmlFor="customerName">{t(lang, 'name')}</Label>
               <Input
                 id="customerName"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="اسمك الكامل"
+                placeholder={t(lang, 'name')}
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="customerPhone">رقم الهاتف *</Label>
+              <Label htmlFor="customerPhone">{t(lang, 'phone')} *</Label>
               <Input
                 id="customerPhone"
                 value={customerPhone}
@@ -630,56 +1535,53 @@ export default function MenuPage() {
                 required
               />
               <p className="text-xs text-muted-foreground">
-                يُستخدم لربط الطلب بمحفظتك وتلقي إشعارات حالة الطلب
+                {lang === 'ar' ? 'يُستخدم لربط الطلب بمحفظتك وتلقي إشعارات حالة الطلب' : 'Used to link with your wallet and notifications'}
               </p>
               {customerPhone.length >= 9 && unreadCount > 0 && (
                 <p className="text-xs text-amber-600 flex items-center gap-1">
                   <Bell className="h-3 w-3" />
-                  لديك {unreadCount} إشعار جديد
+                  {unreadCount} {t(lang, 'notifications')}
                 </p>
               )}
             </div>
 
-            {/* رقم الطاولة - فقط للطلبات داخل المحل */}
             {orderType === 'dine_in' && (
               <div className="space-y-2">
-                <Label htmlFor="tableNumber">رقم الطاولة</Label>
+                <Label htmlFor="tableNumber">{t(lang, 'tableNumber')}</Label>
                 <Input
                   id="tableNumber"
                   value={tableNumber}
                   onChange={(e) => setTableNumber(e.target.value)}
-                  placeholder="مثال: 5"
+                  placeholder="5"
                 />
               </div>
             )}
 
-            {/* العنوان - فقط للطلبات السفرية */}
             {orderType === 'takeaway' && (
               <div className="space-y-2">
-                <Label htmlFor="address">عنوان التوصيل *</Label>
+                <Label htmlFor="address">{t(lang, 'address')} *</Label>
                 <Input
                   id="address"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="مثال: الكلاكلة اللفة - شارع 7 - منزل رقم 12"
+                  placeholder={t(lang, 'address')}
                   required
                 />
               </div>
             )}
 
-            {/* اسم الويتر - اختياري */}
             <div className="space-y-2">
-              <Label htmlFor="waiterName">اسم الويتر/الكاشير (اختياري)</Label>
+              <Label htmlFor="waiterName">{t(lang, 'waiter')}</Label>
               <Input
                 id="waiterName"
                 value={waiterName}
                 onChange={(e) => setWaiterName(e.target.value)}
-                placeholder="اسم معد الطلب"
               />
             </div>
 
+            {/* طريقة الدفع */}
             <div className="space-y-2">
-              <Label>طريقة الدفع</Label>
+              <Label>{t(lang, 'paymentMethod')}</Label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -690,8 +1592,8 @@ export default function MenuPage() {
                 >
                   <div className="text-center">
                     <Wallet className="h-5 w-5 mx-auto mb-1" />
-                    <p className="text-sm font-medium">نقداً</p>
-                    <p className="text-xs text-muted-foreground">عند الاستلام</p>
+                    <p className="text-sm font-medium">{t(lang, 'cash')}</p>
+                    <p className="text-xs text-muted-foreground">{lang === 'ar' ? 'عند الاستلام' : 'On delivery'}</p>
                   </div>
                 </button>
                 <button
@@ -703,31 +1605,59 @@ export default function MenuPage() {
                 >
                   <div className="text-center">
                     <Wallet className="h-5 w-5 mx-auto mb-1" />
-                    <p className="text-sm font-medium">المحفظة</p>
-                    <p className="text-xs text-muted-foreground">شحن مسبق</p>
+                    <p className="text-sm font-medium">{t(lang, 'wallet')}</p>
+                    <p className="text-xs text-muted-foreground">{lang === 'ar' ? 'شحن مسبق' : 'Prepaid'}</p>
                   </div>
                 </button>
               </div>
               {paymentMethod === 'wallet' && (
-                <p className="text-xs text-amber-600 mt-1">
-                  سيتم خصم المبلغ من رصيد محفظتك المرتبطة برقم هاتفك
-                </p>
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+                  <p className="text-xs text-amber-700">
+                    {lang === 'ar' ? 'سيتم خصم المبلغ من رصيد محفظتك المرتبطة برقم هاتفك' : 'Amount will be deducted from your wallet'}
+                  </p>
+                  <div className="space-y-1">
+                    <Label htmlFor="walletPin" className="text-xs flex items-center gap-1">
+                      <Lock className="h-3 w-3" />
+                      {t(lang, 'walletPin')}
+                    </Label>
+                    <Input
+                      id="walletPin"
+                      type="password"
+                      value={walletPin}
+                      onChange={(e) => setWalletPin(e.target.value)}
+                      placeholder="****"
+                      dir="ltr"
+                      className="h-8"
+                    />
+                  </div>
+                </div>
               )}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="notes">ملاحظات</Label>
+              <Label htmlFor="notes">{t(lang, 'notes')}</Label>
               <Input
                 id="notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="مثال: بدون بصل، حار..."
+                placeholder={lang === 'ar' ? 'مثال: بدون بصل، حار...' : 'e.g. no onions, spicy...'}
               />
             </div>
 
-            <div className="p-3 rounded-lg bg-muted">
-              <div className="flex justify-between font-bold text-base">
-                <span>الإجمالي</span>
+            {/* ملخص الطلب */}
+            <div className="p-3 rounded-lg bg-muted space-y-1">
+              <div className="flex justify-between text-sm">
+                <span>{lang === 'ar' ? 'المجموع الفرعي' : 'Subtotal'}</span>
+                <span>{formatCurrency(cartSubtotal)}</span>
+              </div>
+              {tipAmount > 0 && (
+                <div className="flex justify-between text-sm text-muted-foreground">
+                  <span>{t(lang, 'tip')}</span>
+                  <span>{formatCurrency(tipAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold text-base pt-1 border-t">
+                <span>{t(lang, 'total')}</span>
                 <span className="text-primary">{formatCurrency(cartTotal)}</span>
               </div>
             </div>
@@ -739,7 +1669,7 @@ export default function MenuPage() {
               size="lg"
             >
               {submitting && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
-              إرسال الطلب
+              {t(lang, 'sendOrder')}
             </Button>
           </div>
         </DialogContent>
@@ -752,33 +1682,66 @@ export default function MenuPage() {
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 className="h-8 w-8" />
             </div>
-            <h3 className="text-lg font-bold mb-2">تم استلام طلبك!</h3>
+            <h3 className="text-lg font-bold mb-2">{t(lang, 'orderReceived')}</h3>
             <p className="text-muted-foreground mb-4">
-              رقم طلبك: <span className="font-mono font-bold text-primary">{lastOrder?.orderNumber}</span>
+              {lang === 'ar' ? 'رقم طلبك:' : 'Order #:'}{' '}
+              <span className="font-mono font-bold text-primary">{lastOrder?.orderNumber}</span>
             </p>
             {lastOrder?.paymentMethod === 'wallet' ? (
               <p className="text-sm bg-emerald-50 text-emerald-700 p-3 rounded-lg mb-4">
-                تم خصم {formatCurrency(lastOrder?.total)} من محفظتك
+                {lang === 'ar' ? `تم خصم ${formatCurrency(lastOrder?.total)} من محفظتك` : `Deducted ${formatCurrency(lastOrder?.total)} from wallet`}
               </p>
             ) : (
               <p className="text-sm bg-muted p-3 rounded-lg mb-4">
-                سيتم تأكيد طلبك قريباً. الدفع نقداً عند الاستلام.
+                {lang === 'ar' ? 'سيتم تأكيد طلبك قريباً. الدفع نقداً عند الاستلام.' : 'Your order will be confirmed soon. Cash on delivery.'}
               </p>
             )}
             <p className="text-xs text-muted-foreground mb-4 flex items-center justify-center gap-1">
               <Bell className="h-3 w-3" />
-              ستتلقى إشعارات بحالة طلبك على رقم هاتفك
+              {lang === 'ar' ? 'ستتلقى إشعارات بحالة طلبك على رقم هاتفك' : 'You will receive order status notifications'}
             </p>
             <Button
               onClick={() => { setLastOrder(null); fetchMenu() }}
               variant="outline"
               className="w-full"
             >
-              متابعة التصفح
+              {t(lang, 'continueBrowsing')}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* ============================================================ */}
+      {/*                الميزة 3: نافذة التخصيص التفاعلي              */}
+      {/* ============================================================ */}
+      {customizeItem && (
+        <CustomizeDialog
+          key={`customize-${customizeItem.id}`}
+          item={customizeItem}
+          open={customizeOpen}
+          onOpenChange={setCustomizeOpen}
+          lang={lang}
+          onConfirm={addCustomizedItem}
+        />
+      )}
+
+      {/* ============================================================ */}
+      {/*     الميزة 16: نافذة تفاصيل الطبق التفاعلية                  */}
+      {/* ============================================================ */}
+      {detailsItem && (
+        <DishDetailsDialog
+          key={`details-${detailsItem.id}`}
+          item={detailsItem}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+          lang={lang}
+          onAdd={handleAddClick}
+          onViewReviews={openReviews}
+          onAddReview={openReviewDialog}
+          speaking={speakingId === detailsItem.id}
+          onSpeak={speakItem}
+        />
+      )}
 
       {/* نافذة التقييمات */}
       <Dialog open={!!reviewsOpen} onOpenChange={(o) => !o && setReviewsOpen(null)}>
@@ -786,7 +1749,7 @@ export default function MenuPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Star className="h-5 w-5 text-amber-500" />
-              تقييمات: {reviewsOpen?.name}
+              {t(lang, 'reviews')}: {reviewsOpen ? getItemName(reviewsOpen, lang) : ''}
             </DialogTitle>
             <DialogDescription>
               {reviewsOpen && (
@@ -796,7 +1759,7 @@ export default function MenuPage() {
                     <span className="font-bold">{reviewsOpen.avgRating}</span>
                   </span>
                   <span className="text-muted-foreground">
-                    ({reviewsOpen.totalReviews} تقييم)
+                    ({reviewsOpen.totalReviews} {lang === 'ar' ? 'تقييم' : 'reviews'})
                   </span>
                 </span>
               )}
@@ -811,8 +1774,10 @@ export default function MenuPage() {
             ) : reviewList.length === 0 ? (
               <div className="text-center py-8">
                 <MessageSquare className="h-10 w-10 mx-auto mb-2 text-muted-foreground opacity-50" />
-                <p className="text-muted-foreground text-sm">لا توجد تقييمات بعد</p>
-                <p className="text-muted-foreground text-xs">كن أول من يقيّم هذا الطبق!</p>
+                <p className="text-muted-foreground text-sm">{t(lang, 'noReviews')}</p>
+                <p className="text-muted-foreground text-xs">
+                  {lang === 'ar' ? 'كن أول من يقيّم هذا الطبق!' : 'Be the first to review!'}
+                </p>
               </div>
             ) : (
               <ScrollArea className="max-h-[400px] -mx-2 px-2">
@@ -820,7 +1785,7 @@ export default function MenuPage() {
                   {reviewList.map(review => (
                     <div key={review.id} className="p-3 rounded-lg bg-muted/50">
                       <div className="flex items-center justify-between mb-1">
-                        <p className="font-medium text-sm">{review.customerName || 'زبون'}</p>
+                        <p className="font-medium text-sm">{review.customerName || (lang === 'ar' ? 'زبون' : 'Customer')}</p>
                         <div className="flex items-center gap-0.5">
                           {[1, 2, 3, 4, 5].map(n => (
                             <Star
@@ -853,7 +1818,7 @@ export default function MenuPage() {
                 className="w-full"
               >
                 <Star className="h-4 w-4 ml-2" />
-                أضف تقييمك
+                {t(lang, 'addReview')}
               </Button>
             )}
           </div>
@@ -864,13 +1829,13 @@ export default function MenuPage() {
       <Dialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>تقييم: {reviewItem?.name}</DialogTitle>
-            <DialogDescription>شاركنا رأيك في هذا الطبق</DialogDescription>
+            <DialogTitle>{t(lang, 'addReview')}: {reviewItem ? getItemName(reviewItem, lang) : ''}</DialogTitle>
+            <DialogDescription>{lang === 'ar' ? 'شاركنا رأيك في هذا الطبق' : 'Share your opinion'}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>التقييم *</Label>
+              <Label>{t(lang, 'rate')} *</Label>
               <div className="flex items-center gap-1">
                 {[1, 2, 3, 4, 5].map(n => (
                   <button
@@ -892,32 +1857,32 @@ export default function MenuPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="reviewName">الاسم</Label>
+              <Label htmlFor="reviewName">{t(lang, 'name')}</Label>
               <Input
                 id="reviewName"
                 value={reviewName}
                 onChange={(e) => setReviewName(e.target.value)}
-                placeholder="اسمك (اختياري)"
+                placeholder={t(lang, 'name')}
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="reviewComment">التعليق</Label>
+              <Label htmlFor="reviewComment">{t(lang, 'comment')}</Label>
               <Textarea
                 id="reviewComment"
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
-                placeholder="كيف كان الطعم؟ هل تنصح به؟"
+                placeholder={lang === 'ar' ? 'كيف كان الطعم؟ هل تنصح به؟' : 'How was the taste?'}
                 rows={3}
               />
             </div>
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReviewDialogOpen(false)}>إلغاء</Button>
+            <Button variant="outline" onClick={() => setReviewDialogOpen(false)}>{t(lang, 'cancel')}</Button>
             <Button onClick={submitReview} disabled={reviewSubmitting}>
               {reviewSubmitting && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
-              إرسال التقييم
+              {t(lang, 'sendReview')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -929,19 +1894,19 @@ export default function MenuPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Bell className="h-5 w-5" />
-              الإشعارات
+              {t(lang, 'notifications')}
             </DialogTitle>
             <DialogDescription>
               {customerPhone
-                ? `مرتبطة برقم: ${customerPhone}`
-                : 'أدخل رقم هاتفك في نموذج الطلب لرؤية إشعاراتك'}
+                ? `${lang === 'ar' ? 'مرتبطة برقم:' : 'Linked to:'} ${customerPhone}`
+                : (lang === 'ar' ? 'أدخل رقم هاتفك في نموذج الطلب لرؤية إشعاراتك' : 'Enter your phone in the order form')}
             </DialogDescription>
           </DialogHeader>
 
           {notifications.length === 0 ? (
             <div className="text-center py-8">
               <Bell className="h-10 w-10 mx-auto mb-2 text-muted-foreground opacity-50" />
-              <p className="text-muted-foreground text-sm">لا توجد إشعارات</p>
+              <p className="text-muted-foreground text-sm">{t(lang, 'noNotifications')}</p>
             </div>
           ) : (
             <ScrollArea className="max-h-[500px] -mx-2 px-2">
@@ -951,7 +1916,7 @@ export default function MenuPage() {
                     <p className="text-sm">{notif.message}</p>
                     {notif.reference && (
                       <p className="text-xs text-muted-foreground mt-1 font-mono">
-                        طلب: {notif.reference}
+                        {lang === 'ar' ? 'طلب' : 'Order'}: {notif.reference}
                       </p>
                     )}
                     <p className="text-xs text-muted-foreground mt-1">
@@ -964,63 +1929,676 @@ export default function MenuPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* ============================================================ */}
+      {/*     الميزة 10: نافذة مساعد الذكاء الاصطناعي                  */}
+      {/* ============================================================ */}
+      <Dialog open={aiOpen} onOpenChange={setAiOpen}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-primary" />
+              {t(lang, 'aiSuggest')}
+            </DialogTitle>
+            <DialogDescription>
+              {lang === 'ar' ? 'أخبرنا عن احتياجك ونقترح لك الأنسب' : 'Tell us your needs and we suggest the best'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">{t(lang, 'peopleCount')}</Label>
+                <Select value={aiPeople} onValueChange={setAiPeople}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1</SelectItem>
+                    <SelectItem value="2">2</SelectItem>
+                    <SelectItem value="3">3</SelectItem>
+                    <SelectItem value="4">4</SelectItem>
+                    <SelectItem value="5">5+</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">{t(lang, 'budget')}</Label>
+                <Input
+                  type="number"
+                  value={aiBudget}
+                  onChange={(e) => setAiBudget(e.target.value)}
+                  placeholder="0"
+                  dir="ltr"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">{t(lang, 'mood')}</Label>
+                <Select value={aiMood} onValueChange={setAiMood}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="hungry">{t(lang, 'hungry')} 🍖</SelectItem>
+                    <SelectItem value="light">{t(lang, 'light')} 🥗</SelectItem>
+                    <SelectItem value="celebratory">{t(lang, 'celebratory')} 🎉</SelectItem>
+                    <SelectItem value="healthy">{t(lang, 'healthy')} 🌱</SelectItem>
+                    <SelectItem value="spicy">{t(lang, 'spicy')} 🌶️</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">{t(lang, 'mealTime')}</Label>
+                <Select value={aiMeal} onValueChange={setAiMeal}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="breakfast">{t(lang, 'breakfast')}</SelectItem>
+                    <SelectItem value="lunch">{t(lang, 'lunch')}</SelectItem>
+                    <SelectItem value="dinner">{t(lang, 'dinner')}</SelectItem>
+                    <SelectItem value="snack">{t(lang, 'snack')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5 col-span-2">
+                <Label className="text-xs">{t(lang, 'weather')}</Label>
+                <Select value={aiWeather} onValueChange={setAiWeather}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="hot">{t(lang, 'hot')} ☀️</SelectItem>
+                    <SelectItem value="cold">{t(lang, 'cold')} ❄️</SelectItem>
+                    <SelectItem value="rainy">{t(lang, 'rainy')} 🌧️</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <Button onClick={submitAI} disabled={aiLoading} className="w-full" size="lg">
+              {aiLoading && <Loader2 className="ml-2 h-4 w-4 animate-spin" />}
+              <Bot className="h-4 w-4 ml-2" /> {t(lang, 'suggest')}
+            </Button>
+
+            {/* النتائج */}
+            {aiResult && (
+              <div className="space-y-3 pt-2 border-t">
+                <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 text-sm">
+                  <p className="font-medium">{aiResult.message}</p>
+                </div>
+
+                {/* الباقة المقترحة */}
+                {aiResult.bundle && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Gift className="h-4 w-4 text-amber-600" />
+                      <p className="font-bold text-amber-900 text-sm">{t(lang, 'bundle')}: {aiResult.bundle.name}</p>
+                    </div>
+                    <ul className="text-xs text-amber-800 space-y-1 mb-2">
+                      {aiResult.bundle.items.map((bi, i) => (
+                        <li key={i} className="flex justify-between">
+                          <span>{getItemName(bi, lang)} × {bi.quantity}</span>
+                          <span>{formatCurrency((bi.discountedPrice || bi.price) * bi.quantity)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex justify-between font-bold text-sm border-t border-amber-300 pt-2">
+                      <span>{t(lang, 'total')}</span>
+                      <span>{formatCurrency(aiResult.bundle.totalPrice)}</span>
+                    </div>
+                    {aiResult.bundle.savings > 0 && (
+                      <p className="text-xs text-emerald-600 mt-1">
+                        {lang === 'ar' ? 'توفير:' : 'Savings:'} {formatCurrency(aiResult.bundle.savings)}
+                      </p>
+                    )}
+                    <Button
+                      size="sm"
+                      className="w-full mt-2"
+                      onClick={() => {
+                        aiResult.bundle!.items.forEach(bi => {
+                          const effectivePrice = bi.discountedPrice ?? bi.price
+                          for (let i = 0; i < bi.quantity; i++) {
+                            addSimpleItem(bi)
+                          }
+                          // ضبط الكمية الصحيحة (لأن addSimpleItem يزيد 1 في كل مرة)
+                        })
+                        // بدلاً من ذلك نضيف مرة واحدة بعدّة كميات يدوياً
+                        setCart(prev => {
+                          aiResult.bundle!.items.forEach(bi => {
+                            const effectivePrice = bi.discountedPrice ?? bi.price
+                            const existing = prev.find(c => c.menuItemId === bi.id && !c.customizations?.length)
+                            if (existing) {
+                              prev = prev.map(c =>
+                                c.menuItemId === bi.id && !c.customizations?.length
+                                  ? { ...c, quantity: c.quantity + bi.quantity - 1 }
+                                  : c
+                              )
+                            } else {
+                              prev = [...prev, {
+                                menuItemId: bi.id,
+                                name: getItemName(bi, lang),
+                                price: effectivePrice,
+                                quantity: bi.quantity,
+                              }]
+                            }
+                          })
+                          return [...prev]
+                        })
+                        toast.success(lang === 'ar' ? 'تمت إضافة الباقة للسلة' : 'Bundle added to cart')
+                        setAiOpen(false)
+                      }}
+                    >
+                      {t(lang, 'addToCart')}
+                    </Button>
+                  </div>
+                )}
+
+                {/* قائمة الأطباق المقترحة */}
+                <div className="space-y-2">
+                  {aiResult.recommendations.slice(0, 6).map(rec => (
+                    <div key={rec.id} className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 border">
+                      {/* match score */}
+                      <div className="flex-shrink-0 w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
+                        {rec.matchScore}%
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate">{getItemName(rec, lang)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {rec.category} · {formatCurrency(rec.discountedPrice ?? rec.price)}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        onClick={() => handleAddClick(rec as MenuItem)}
+                        disabled={!rec.isAvailable}
+                      >
+                        <Plus className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ============================================================ */}
+      {/*     الميزة 11: نافذة تتبع الطلب المباشر                       */}
+      {/* ============================================================ */}
+      <Dialog open={trackOpen} onOpenChange={setTrackOpen}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="h-5 w-5" />
+              {t(lang, 'orderTracking')}
+            </DialogTitle>
+            <DialogDescription>
+              {lang === 'ar' ? 'أدخل رقم هاتفك لعرض كل طلباتك وحالاتها' : 'Enter your phone to view your orders'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <Input
+                value={trackPhone}
+                onChange={(e) => setTrackPhone(e.target.value)}
+                placeholder={t(lang, 'enterPhone')}
+                dir="ltr"
+                onKeyDown={(e) => e.key === 'Enter' && fetchTrackedOrders()}
+              />
+              <Button onClick={fetchTrackedOrders} disabled={trackLoading}>
+                {trackLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+              </Button>
+            </div>
+
+            {trackError && (
+              <p className="text-sm text-destructive">{trackError}</p>
+            )}
+
+            {!trackLoading && trackOrders.length === 0 && !trackError && trackPhone && (
+              <div className="text-center py-6">
+                <Package className="h-10 w-10 mx-auto mb-2 text-muted-foreground opacity-50" />
+                <p className="text-muted-foreground text-sm">{t(lang, 'noOrders')}</p>
+              </div>
+            )}
+
+            <ScrollArea className="max-h-[60vh] -mx-2 px-2">
+              <div className="space-y-3">
+                {trackOrders.map(order => (
+                  <div key={order.orderNumber} className="p-3 rounded-lg border bg-card">
+                    {/* رأس الطلب */}
+                    <div className="flex items-center justify-between mb-2">
+                      <div>
+                        <p className="font-mono font-bold text-sm">{order.orderNumber}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(order.createdAt).toLocaleDateString('ar-SD')}
+                        </p>
+                      </div>
+                      <OrderStatusBadge status={order.status} lang={lang} />
+                    </div>
+
+                    {/* البنود */}
+                    <div className="text-xs text-muted-foreground space-y-0.5 mb-3">
+                      {order.items.map((it, i) => (
+                        <div key={i} className="flex justify-between">
+                          <span>{it.name} × {it.quantity}</span>
+                          <span>{formatCurrency(it.total)}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between border-t pt-2 mb-3">
+                      <span className="text-sm font-bold">{t(lang, 'total')}</span>
+                      <span className="text-sm font-bold text-primary">{formatCurrency(order.total)}</span>
+                    </div>
+
+                    {/* شريط التتبع (Timeline) */}
+                    <OrderTimeline status={order.status} />
+
+                    {/* زر التقييم للطلبات المكتملة */}
+                    {order.status === 'completed' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full mt-3"
+                        onClick={() => {
+                          setRateOrderNumber(order.orderNumber)
+                          setRateOrderValue(5)
+                          setRateOrderFeedback('')
+                        }}
+                      >
+                        <Star className="h-3 w-3 ml-1" />
+                        {t(lang, 'rateOrder')}
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* نافذة تقييم الطلب */}
+      <Dialog open={!!rateOrderNumber} onOpenChange={(o) => !o && setRateOrderNumber(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t(lang, 'rateOrder')}</DialogTitle>
+            <DialogDescription className="font-mono">{rateOrderNumber}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex items-center justify-center gap-1 py-2">
+              {[1, 2, 3, 4, 5].map(n => (
+                <button key={n} type="button" onClick={() => setRateOrderValue(n)} className="p-1">
+                  <Star className={`h-8 w-8 transition-colors ${n <= rateOrderValue ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground hover:text-amber-400'}`} />
+                </button>
+              ))}
+            </div>
+            <Textarea
+              value={rateOrderFeedback}
+              onChange={(e) => setRateOrderFeedback(e.target.value)}
+              placeholder={lang === 'ar' ? 'ملاحظاتك...' : 'Your feedback...'}
+              rows={3}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRateOrderNumber(null)}>{t(lang, 'cancel')}</Button>
+            <Button onClick={submitOrderRating}>{t(lang, 'sendReview')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ============================================================ */}
+      {/*     الميزة 15: نافذة الولاء                                   */}
+      {/* ============================================================ */}
+      <Dialog open={loyaltyOpen} onOpenChange={setLoyaltyOpen}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Crown className="h-5 w-5 text-amber-500" />
+              {t(lang, 'loyalty')}
+            </DialogTitle>
+            <DialogDescription>
+              {lang === 'ar' ? 'برنامج الولاء والمكافآت' : 'Loyalty & rewards'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {!customerPhone.trim() && (
+            <div className="bg-muted/50 p-4 rounded-lg text-center">
+              <Crown className="h-10 w-10 mx-auto mb-2 text-amber-500/50" />
+              <p className="text-sm text-muted-foreground">
+                {lang === 'ar' ? 'أدخل رقم هاتفك في نموذج الطلب لعرض عضويتك' : 'Enter your phone in the order form to view your membership'}
+              </p>
+            </div>
+          )}
+
+          {loyaltyLoading && (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            </div>
+          )}
+
+          {!loyaltyLoading && customerPhone.trim() && loyaltyInfo?.customer && (
+            <LoyaltyCard info={loyaltyInfo} lang={lang} />
+          )}
+
+          {!loyaltyLoading && customerPhone.trim() && loyaltyInfo && !loyaltyInfo.customer && (
+            <div className="bg-muted/50 p-4 rounded-lg text-center">
+              <User className="h-10 w-10 mx-auto mb-2 text-muted-foreground opacity-50" />
+              <p className="text-sm text-muted-foreground">
+                {loyaltyInfo.message || (lang === 'ar' ? 'لا يوجد حساب مرتبط بهذا الرقم' : 'No account linked to this number')}
+              </p>
+              <p className="text-xs text-muted-foreground mt-2">
+                {lang === 'ar' ? 'أنشئ طلبك الأول للانضمام لبرنامج الولاء!' : 'Place your first order to join!'}
+              </p>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
 
+// ============================================================
+//                مكوّن تبديل اللغة (Language Switcher)
+// ============================================================
+
+function LanguageSwitcher({ lang, onChange }: { lang: Language; onChange: (l: Language) => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="p-2 rounded-lg hover:bg-muted transition-colors flex items-center gap-1"
+        aria-label="Language"
+        title="Language"
+      >
+        <Languages className="h-5 w-5" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute left-0 mt-1 bg-popover border rounded-lg shadow-lg z-20 min-w-32 overflow-hidden">
+            {[
+              { code: 'ar' as Language, label: '🇸🇩 عربي' },
+              { code: 'en' as Language, label: '🇬🇧 English' },
+              { code: 'fr' as Language, label: '🇫🇷 Français' },
+            ].map(opt => (
+              <button
+                key={opt.code}
+                onClick={() => { onChange(opt.code); setOpen(false) }}
+                className={`w-full text-right px-3 py-2 text-sm hover:bg-muted transition-colors ${lang === opt.code ? 'bg-primary/10 font-medium' : ''}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+//                مكوّن قسم التوصيات الذكية
+// ============================================================
+
+function RecommendationsSection({
+  recs, loading, lang, recTab, setRecTab, onAdd, onDetails,
+}: {
+  recs: RecommendationSet
+  loading: boolean
+  lang: Language
+  recTab: string
+  setRecTab: (v: string) => void
+  onAdd: (item: MenuItem) => void
+  onDetails: (item: MenuItem) => void
+}) {
+  const [scrollRef, setScrollRef] = useState<HTMLDivElement | null>(null)
+
+  const scrollBy = (delta: number) => {
+    if (scrollRef) scrollRef.scrollBy({ left: delta, behavior: 'smooth' })
+  }
+
+  const tabs = [
+    { id: 'chef', label: t(lang, 'chefPicks'), items: recs.chefSpecials, icon: '👨‍🍳' },
+    { id: 'best', label: t(lang, 'bestSellers'), items: recs.bestSellers, icon: '🔥' },
+    { id: 'top', label: t(lang, 'topRated'), items: recs.topRated, icon: '⭐' },
+    { id: 'new', label: t(lang, 'newDishes'), items: recs.newDishes, icon: '✨' },
+  ]
+
+  const activeTab = tabs.find(tb => tb.id === recTab) || tabs[0]
+  const activeItems = activeTab.items
+
+  if (loading) return null
+  if (activeItems.length === 0) return null
+
+  return (
+    <section className="bg-gradient-to-b from-primary/5 to-transparent py-4 border-b">
+      <div className="container mx-auto px-4">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-lg font-bold flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-primary" />
+            {t(lang, 'recommendations')}
+          </h3>
+          <div className="flex gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 w-7 p-0"
+              onClick={() => scrollBy(-300)}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 w-7 p-0"
+              onClick={() => scrollBy(300)}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        {/* تبويبات التوصيات */}
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-3">
+          {tabs.map(tb => (
+            <button
+              key={tb.id}
+              onClick={() => setRecTab(tb.id)}
+              disabled={tb.items.length === 0}
+              className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1 ${
+                recTab === tb.id
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'bg-muted text-muted-foreground hover:bg-muted/80 disabled:opacity-40'
+              }`}
+            >
+              <span>{tb.icon}</span>
+              <span>{tb.label}</span>
+              <span className="opacity-60">({tb.items.length})</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Carousel أفقي */}
+        <div
+          ref={setScrollRef}
+          className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin"
+          style={{ scrollSnapType: 'x mandatory' }}
+        >
+          {activeItems.map(item => (
+            <div
+              key={item.id}
+              className="flex-shrink-0 w-56 bg-card rounded-xl border shadow-sm overflow-hidden hover:shadow-md transition-shadow"
+              style={{ scrollSnapAlign: 'start' }}
+            >
+              <button
+                onClick={() => onDetails(item)}
+                className="block w-full text-right"
+              >
+                <div className="aspect-video bg-muted relative overflow-hidden">
+                  { }
+                  <img
+                    src={getDishImage(item.imageUrl, item.category)}
+                    alt={getItemName(item, lang)}
+                    className="w-full h-full object-cover"
+                  />
+                  {/* شارة سريعة */}
+                  {item.discountPercent && item.discountPercent > 0 ? (
+                    <div className="absolute top-1 right-1 bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                      -{item.discountPercent}%
+                    </div>
+                  ) : null}
+                </div>
+                <div className="p-2">
+                  <p className="font-bold text-sm line-clamp-1">{getItemName(item, lang)}</p>
+                  <p className="text-xs text-muted-foreground line-clamp-1 mb-1">
+                    {getItemDesc(item, lang) || item.category}
+                  </p>
+                </div>
+              </button>
+              <div className="px-2 pb-2 flex items-center justify-between gap-1">
+                <span className="font-bold text-sm text-primary">
+                  {formatCurrency(item.discountedPrice ?? item.price)}
+                </span>
+                <Button
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => onAdd(item)}
+                  disabled={!item.isAvailable}
+                >
+                  <Plus className="h-3 w-3 ml-1" /> {t(lang, 'add')}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// ============================================================
+//                مكوّن بطاقة الطبق (MenuItemCard)
+//                الميزات: 1 (فيديو) + 2 (شارات) + 5 (TTS) + 16 (تفاصيل)
+// ============================================================
+
 function MenuItemCard({
-  item, onAdd, onViewReviews, onAddReview,
+  item, lang, speaking, onAdd, onViewReviews, onAddReview, onSpeak, onDetails,
 }: {
   item: MenuItem
+  lang: Language
+  speaking: boolean
   onAdd: (item: MenuItem) => void
   onViewReviews: (item: MenuItem) => void
   onAddReview: (item: MenuItem) => void
+  onSpeak: (item: MenuItem) => void
+  onDetails: (item: MenuItem) => void
 }) {
   const dishImage = getDishImage(item.imageUrl, item.category)
   const categoryIcon = getCategoryIcon(item.category)
+  const name = getItemName(item, lang)
+  const desc = getItemDesc(item, lang)
+  const effectivePrice = item.discountedPrice ?? item.price
+  const hasVideo = !!item.videoUrl
+  const [showVideo, setShowVideo] = useState(true)
+
+  // الشارات الذكية (Feature 2)
+  const badges = useMemo(() => {
+    const arr: { label: string; color: string; icon?: React.ReactNode }[] = []
+    if (item.isSpicy) arr.push({ label: t(lang, 'spicy'), color: 'bg-red-100 text-red-700', icon: <Flame className="h-3 w-3" /> })
+    if (item.isVegetarian) arr.push({ label: t(lang, 'healthy'), color: 'bg-green-100 text-green-700', icon: <Leaf className="h-3 w-3" /> })
+    if (item.isGlutenFree) arr.push({ label: lang === 'ar' ? 'بدون جلوتين' : 'Gluten free', color: 'bg-amber-100 text-amber-700', icon: <Wheat className="h-3 w-3" /> })
+    if (item.isNew) arr.push({ label: t(lang, 'newDishes'), color: 'bg-emerald-100 text-emerald-700', icon: <Sparkles className="h-3 w-3" /> })
+    if (item.isChefSpecial) arr.push({ label: t(lang, 'chefPicks'), color: 'bg-purple-100 text-purple-700', icon: <ChefHat className="h-3 w-3" /> })
+    if (item.isBestSeller) arr.push({ label: t(lang, 'bestSellers'), color: 'bg-orange-100 text-orange-700', icon: <TrendingUp className="h-3 w-3" /> })
+    if ((item.discountPercent ?? 0) > 0) arr.push({ label: `${item.discountPercent}% ${lang === 'ar' ? 'خصم' : 'off'}`, color: 'bg-red-600 text-white', icon: <Tag className="h-3 w-3" /> })
+    if (item.avgRating > 0) arr.push({ label: `${item.avgRating}⭐`, color: 'bg-amber-100 text-amber-800' })
+    return arr
+  }, [item, lang])
 
   return (
     <Card className={`overflow-hidden hover:shadow-lg transition-all duration-300 hover:-translate-y-1 ${!item.isAvailable ? 'opacity-60' : ''}`}>
-      {/* صورة الطبق */}
+      {/* صورة أو فيديو الطبق */}
       <div className="aspect-video bg-muted overflow-hidden relative group">
-        <img
-          src={dishImage}
-          alt={item.name}
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-          onError={(e) => {
-            const target = e.currentTarget
-            target.style.display = 'none'
-          }}
-        />
-        {/* أيقونة الفئة في الزاوية */}
-        <div className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm text-white text-xs px-2 py-1 rounded-full">
+        {/* الميزة 16: النقر على الصورة يفتح التفاصيل */}
+        <button
+          onClick={() => onDetails(item)}
+          className="block w-full h-full"
+          aria-label={name}
+        >
+          {/* الميزة 1: الفيديو القصير */}
+          {hasVideo && showVideo ? (
+            <video
+              src={item.videoUrl!}
+              autoPlay
+              muted
+              loop
+              playsInline
+              className="w-full h-full object-cover"
+              onError={() => setShowVideo(false)}
+            />
+          ) : (
+             
+            <img
+              src={dishImage}
+              alt={name}
+              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+              onError={(e) => { e.currentTarget.style.display = 'none' }}
+            />
+          )}
+        </button>
+
+        {/* أيقونة الفئة */}
+        <div className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm text-white text-xs px-2 py-1 rounded-full pointer-events-none">
           {categoryIcon} {item.category}
         </div>
-        {/* شارة "غير متاح" */}
+
+        {/* الميزة 1: زر التبديل بين الصورة والفيديو */}
+        {hasVideo && (
+          <button
+            onClick={(e) => { e.stopPropagation(); setShowVideo(s => !s) }}
+            className="absolute top-2 left-2 bg-black/60 backdrop-blur-sm text-white p-1.5 rounded-full hover:bg-black/80 transition-colors"
+            title={showVideo ? t(lang, 'showImage') : t(lang, 'showVideo')}
+          >
+            {showVideo ? <ImageIcon className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}
+          </button>
+        )}
+
+        {/* شارة غير متاح */}
         {!item.isAvailable && (
-          <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/60 flex items-center justify-center pointer-events-none">
             <span className="bg-red-600 text-white text-sm font-bold px-3 py-1 rounded-full">
-              غير متاح حالياً
+              {t(lang, 'notAvailable')}
             </span>
           </div>
         )}
-        {/* شارة وقت التحضير */}
+
+        {/* وقت التحضير */}
         {item.prepTime && (
-          <div className="absolute bottom-2 left-2 bg-black/50 backdrop-blur-sm text-white text-xs px-2 py-1 rounded-full flex items-center gap-1">
-            ⏱ {item.prepTime} د
+          <div className="absolute bottom-2 left-2 bg-black/50 backdrop-blur-sm text-white text-xs px-2 py-1 rounded-full flex items-center gap-1 pointer-events-none">
+            ⏱ {item.prepTime} {lang === 'ar' ? 'د' : 'min'}
           </div>
         )}
       </div>
 
       <CardContent className="p-4">
-        {/* اسم الطبق */}
-        <h4 className="font-bold text-base mb-1 line-clamp-1">{item.name}</h4>
-        
+        {/* الميزة 2: الشارات الذكية */}
+        {badges.length > 0 && (
+          <div className="flex flex-wrap gap-1 mb-2">
+            {badges.slice(0, 4).map((b, i) => (
+              <span key={i} className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full flex items-center gap-0.5 ${b.color}`}>
+                {b.icon}
+                {b.label}
+              </span>
+            ))}
+            {badges.length > 4 && (
+              <span className="text-[10px] text-muted-foreground px-1 py-0.5">+{badges.length - 4}</span>
+            )}
+          </div>
+        )}
+
+        {/* الاسم */}
+        <h4 className="font-bold text-base mb-1 line-clamp-1">{name}</h4>
+
         {/* الوصف */}
-        {item.description && (
-          <p className="text-xs text-muted-foreground mb-3 line-clamp-2 min-h-[2rem]">
-            {item.description}
-          </p>
+        {desc && (
+          <p className="text-xs text-muted-foreground mb-3 line-clamp-2 min-h-[2rem]">{desc}</p>
         )}
 
         {/* التقييم */}
@@ -1033,11 +2611,7 @@ function MenuItemCard({
               {[1, 2, 3, 4, 5].map(n => (
                 <Star
                   key={n}
-                  className={`h-3.5 w-3.5 ${
-                    n <= Math.round(item.avgRating)
-                      ? 'fill-amber-500 text-amber-500'
-                      : 'text-muted-foreground'
-                  }`}
+                  className={`h-3.5 w-3.5 ${n <= Math.round(item.avgRating) ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'}`}
                 />
               ))}
             </div>
@@ -1045,35 +2619,662 @@ function MenuItemCard({
             <span className="text-muted-foreground">({item.totalReviews})</span>
           </button>
         ) : (
-          <div className="mb-3 text-xs text-muted-foreground">لا توجد تقييمات بعد</div>
+          <div className="mb-3 text-xs text-muted-foreground">{t(lang, 'noReviews')}</div>
         )}
 
         {/* السعر والأزرار */}
         <div className="flex items-center justify-between gap-2 pt-2 border-t">
-          <div>
-            <p className="text-lg font-bold text-primary">{formatCurrency(item.price)}</p>
+          <div className="flex flex-col">
+            {(item.discountPercent ?? 0) > 0 ? (
+              <>
+                <span className="text-[10px] text-muted-foreground line-through">{formatCurrency(item.price)}</span>
+                <span className="text-lg font-bold text-primary">{formatCurrency(effectivePrice)}</span>
+              </>
+            ) : (
+              <span className="text-lg font-bold text-primary">{formatCurrency(effectivePrice)}</span>
+            )}
           </div>
           <div className="flex gap-1">
+            {/* الميزة 5: زر القراءة الصوتية */}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onSpeak(item)}
+              className="px-2"
+              title={speaking ? t(lang, 'stopReading') : t(lang, 'readAloud')}
+              aria-label={speaking ? t(lang, 'stopReading') : t(lang, 'readAloud')}
+            >
+              {speaking ? <Square className="h-4 w-4 text-red-500" /> : <Mic className="h-4 w-4" />}
+            </Button>
+            {/* زر إضافة تقييم */}
             <Button
               size="sm"
               variant="ghost"
               onClick={() => onAddReview(item)}
               className="px-2"
-              title="إضافة تقييم"
+              title={t(lang, 'addReview')}
             >
               <Star className="h-4 w-4" />
             </Button>
+            {/* زر إضافة للسلة - يفتح نافذة التخصيص */}
             <Button
               size="sm"
               onClick={() => onAdd(item)}
               disabled={!item.isAvailable}
               className="px-4"
             >
-              <Plus className="h-4 w-4 ml-1" /> إضافة
+              <Plus className="h-4 w-4 ml-1" /> {t(lang, 'add')}
             </Button>
           </div>
         </div>
       </CardContent>
     </Card>
   )
+}
+
+// ============================================================
+//                الميزة 3: نافذة التخصيص التفاعلي
+// ============================================================
+
+function CustomizeDialog({
+  item, open, onOpenChange, lang, onConfirm,
+}: {
+  item: MenuItem | null
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  lang: Language
+  onConfirm: (item: MenuItem, selected: Customization[], notes: string) => void
+}) {
+  const [selectedAddons, setSelectedAddons] = useState<Set<string>>(new Set())
+  const [selectedSizes, setSelectedSizes] = useState<string | null>(null)
+  const [selectedSpice, setSelectedSpice] = useState<string | null>(null)
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({})
+  const [customNotes, setCustomNotes] = useState('')
+
+  if (!item) return null
+
+  const customizations = item.customizations || []
+  const addons = customizations.filter(c => c.type === 'addon')
+  const sizes = customizations.filter(c => c.type === 'size')
+  const spiceLevels = customizations.filter(c => c.type === 'spice_level')
+  const options = customizations.filter(c => c.type === 'option')
+
+  // حساب السعر النهائي
+  const basePrice = item.discountedPrice ?? item.price
+  const addonsPrice = addons
+    .filter(a => selectedAddons.has(a.id))
+    .reduce((s, a) => s + a.price, 0)
+  const sizePrice = sizes.find(s => s.id === selectedSizes)?.price || 0
+  const spicePrice = spiceLevels.find(s => s.id === selectedSpice)?.price || 0
+  const optionsPrice = Object.values(selectedOptions).reduce((s, id) => {
+    const opt = options.find(o => o.id === id)
+    return s + (opt?.price || 0)
+  }, 0)
+  const finalPrice = basePrice + addonsPrice + sizePrice + spicePrice + optionsPrice
+
+  // تجميع التخصيصات المختارة
+  const selectedAll: Customization[] = []
+  addons.filter(a => selectedAddons.has(a.id)).forEach(a => selectedAll.push(a))
+  if (selectedSizes) {
+    const sz = sizes.find(s => s.id === selectedSizes)
+    if (sz) selectedAll.push(sz)
+  }
+  if (selectedSpice) {
+    const sp = spiceLevels.find(s => s.id === selectedSpice)
+    if (sp) selectedAll.push(sp)
+  }
+  Object.values(selectedOptions).forEach(id => {
+    const opt = options.find(o => o.id === id)
+    if (opt) selectedAll.push(opt)
+  })
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Utensils className="h-5 w-5" />
+            {getItemName(item, lang)}
+          </DialogTitle>
+          <DialogDescription>
+            {lang === 'ar' ? 'خصص طلبك ثم أضفه للسلة' : 'Customize your order then add to cart'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* الإضافات (multi-select) */}
+          {addons.length > 0 && (
+            <div className="space-y-2">
+              <Label className="font-medium flex items-center gap-1">
+                <Plus className="h-4 w-4" /> {t(lang, 'addons')}
+              </Label>
+              <div className="space-y-1.5">
+                {addons.map(a => (
+                  <label key={a.id} className="flex items-center gap-2 p-2 rounded-lg border hover:bg-muted/50 cursor-pointer">
+                    <Checkbox
+                      checked={selectedAddons.has(a.id)}
+                      onCheckedChange={(v) => {
+                        setSelectedAddons(prev => {
+                          const next = new Set(prev)
+                          if (v) next.add(a.id)
+                          else next.delete(a.id)
+                          return next
+                        })
+                      }}
+                    />
+                    <span className="flex-1 text-sm">{a.name}</span>
+                    {a.price > 0 && (
+                      <span className="text-xs text-primary font-medium">+{formatCurrency(a.price)}</span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* الحجم (radio) */}
+          {sizes.length > 0 && (
+            <div className="space-y-2">
+              <Label className="font-medium">{t(lang, 'size')}</Label>
+              <RadioGroup value={selectedSizes || undefined} onValueChange={setSelectedSizes}>
+                {sizes.map(s => (
+                  <label key={s.id} className="flex items-center gap-2 p-2 rounded-lg border hover:bg-muted/50 cursor-pointer">
+                    <RadioGroupItem value={s.id} id={`size-${s.id}`} />
+                    <span className="flex-1 text-sm">{s.name}</span>
+                    {s.price > 0 && (
+                      <span className="text-xs text-primary font-medium">+{formatCurrency(s.price)}</span>
+                    )}
+                  </label>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+
+          {/* مستوى الحراوة (radio) */}
+          {spiceLevels.length > 0 && (
+            <div className="space-y-2">
+              <Label className="font-medium flex items-center gap-1">
+                <Flame className="h-4 w-4" /> {t(lang, 'spiceLevel')}
+              </Label>
+              <RadioGroup value={selectedSpice || undefined} onValueChange={setSelectedSpice}>
+                {spiceLevels.map(s => (
+                  <label key={s.id} className="flex items-center gap-2 p-2 rounded-lg border hover:bg-muted/50 cursor-pointer">
+                    <RadioGroupItem value={s.id} id={`spice-${s.id}`} />
+                    <span className="flex-1 text-sm">{s.name}</span>
+                    {s.price > 0 && (
+                      <span className="text-xs text-primary font-medium">+{formatCurrency(s.price)}</span>
+                    )}
+                  </label>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+
+          {/* خيارات (radio per group) - معاملة كل خيار كمجموعة منفصلة */}
+          {options.length > 0 && (
+            <div className="space-y-2">
+              <Label className="font-medium">{t(lang, 'options')}</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {options.map(o => (
+                  <label
+                    key={o.id}
+                    className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition-colors ${
+                      selectedOptions['group'] === o.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="option-group"
+                      checked={selectedOptions['group'] === o.id}
+                      onChange={() => setSelectedOptions({ group: o.id })}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    <span className="flex-1 text-sm">{o.name}</span>
+                    {o.price > 0 && (
+                      <span className="text-xs text-primary font-medium">+{formatCurrency(o.price)}</span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ملاحظات */}
+          <div className="space-y-2">
+            <Label htmlFor="custom-notes">{t(lang, 'notes')}</Label>
+            <Textarea
+              id="custom-notes"
+              value={customNotes}
+              onChange={(e) => setCustomNotes(e.target.value)}
+              placeholder={lang === 'ar' ? 'مثال: بدون بصل، حار...' : 'e.g. no onions, spicy...'}
+              rows={2}
+            />
+          </div>
+
+          {/* السعر النهائي */}
+          <div className="p-3 rounded-lg bg-muted space-y-1">
+            <div className="flex justify-between text-sm text-muted-foreground">
+              <span>{lang === 'ar' ? 'السعر الأساسي' : 'Base price'}</span>
+              <span>{formatCurrency(basePrice)}</span>
+            </div>
+            {(addonsPrice + sizePrice + spicePrice + optionsPrice) > 0 && (
+              <div className="flex justify-between text-sm text-muted-foreground">
+                <span>{lang === 'ar' ? 'الإضافات' : 'Add-ons'}</span>
+                <span>+{formatCurrency(addonsPrice + sizePrice + spicePrice + optionsPrice)}</span>
+              </div>
+            )}
+            <div className="flex justify-between font-bold text-base pt-1 border-t">
+              <span>{t(lang, 'finalPrice')}</span>
+              <span className="text-primary">{formatCurrency(finalPrice)}</span>
+            </div>
+          </div>
+
+          <Button
+            onClick={() => onConfirm(item, selectedAll, customNotes)}
+            className="w-full"
+            size="lg"
+            disabled={sizes.some(s => s.isRequired) && !selectedSizes}
+          >
+            <ShoppingCart className="h-4 w-4 ml-2" />
+            {t(lang, 'addToCart')} - {formatCurrency(finalPrice)}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ============================================================
+//                الميزة 16: نافذة تفاصيل الطبق التفاعلية
+// ============================================================
+
+function DishDetailsDialog({
+  item, open, onOpenChange, lang, onAdd, onViewReviews, onAddReview, speaking, onSpeak,
+}: {
+  item: MenuItem | null
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  lang: Language
+  onAdd: (item: MenuItem) => void
+  onViewReviews: (item: MenuItem) => void
+  onAddReview: (item: MenuItem) => void
+  speaking: boolean
+  onSpeak: (item: MenuItem) => void
+}) {
+  const [showVideo, setShowVideo] = useState(true)
+
+  if (!item) return null
+
+  const name = getItemName(item, lang)
+  const desc = getItemDesc(item, lang)
+  const effectivePrice = item.discountedPrice ?? item.price
+  const hasVideo = !!item.videoUrl
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-lg">{name}</DialogTitle>
+          <DialogDescription>
+            {item.category} · {item.prepTime ? `${item.prepTime} ${lang === 'ar' ? 'دقيقة' : 'min'}` : ''}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* صورة/فيديو كبير */}
+          <div className="aspect-video bg-muted rounded-lg overflow-hidden relative">
+            {hasVideo && showVideo ? (
+              <video
+                src={item.videoUrl!}
+                autoPlay
+                muted
+                loop
+                playsInline
+                controls
+                className="w-full h-full object-cover"
+                onError={() => setShowVideo(false)}
+              />
+            ) : (
+               
+              <img
+                src={getDishImage(item.imageUrl, item.category)}
+                alt={name}
+                className="w-full h-full object-cover"
+              />
+            )}
+            {hasVideo && (
+              <button
+                onClick={() => setShowVideo(s => !s)}
+                className="absolute top-2 left-2 bg-black/60 backdrop-blur-sm text-white p-2 rounded-full"
+              >
+                {showVideo ? <ImageIcon className="h-4 w-4" /> : <Video className="h-4 w-4" />}
+              </button>
+            )}
+          </div>
+
+          {/* الشارات */}
+          <SmartBadges item={item} lang={lang} />
+
+          {/* الوصف */}
+          {desc && (
+            <p className="text-sm text-muted-foreground">{desc}</p>
+          )}
+
+          {/* المكونات */}
+          {item.ingredients && (
+            <div>
+              <h4 className="font-bold text-sm mb-1 flex items-center gap-1">
+                <Leaf className="h-4 w-4" /> {t(lang, 'ingredients')}
+              </h4>
+              <p className="text-xs text-muted-foreground whitespace-pre-line">{item.ingredients}</p>
+            </div>
+          )}
+
+          {/* المعلومات الغذائية */}
+          {(item.calories || item.protein || item.carbs || item.fat) && (
+            <div>
+              <h4 className="font-bold text-sm mb-2 flex items-center gap-1">
+                <Info className="h-4 w-4" /> {t(lang, 'nutrition')}
+              </h4>
+              <div className="grid grid-cols-4 gap-2">
+                {item.calories != null && (
+                  <div className="bg-orange-50 border border-orange-100 rounded-lg p-2 text-center">
+                    <p className="text-xs text-muted-foreground">{t(lang, 'calories')}</p>
+                    <p className="font-bold text-sm text-orange-700">{item.calories}</p>
+                  </div>
+                )}
+                {item.protein != null && (
+                  <div className="bg-red-50 border border-red-100 rounded-lg p-2 text-center">
+                    <p className="text-xs text-muted-foreground">{t(lang, 'protein')}</p>
+                    <p className="font-bold text-sm text-red-700">{item.protein}g</p>
+                  </div>
+                )}
+                {item.carbs != null && (
+                  <div className="bg-amber-50 border border-amber-100 rounded-lg p-2 text-center">
+                    <p className="text-xs text-muted-foreground">{t(lang, 'carbs')}</p>
+                    <p className="font-bold text-sm text-amber-700">{item.carbs}g</p>
+                  </div>
+                )}
+                {item.fat != null && (
+                  <div className="bg-yellow-50 border border-yellow-100 rounded-lg p-2 text-center">
+                    <p className="text-xs text-muted-foreground">{t(lang, 'fatDh')}</p>
+                    <p className="font-bold text-sm text-yellow-700">{item.fat}g</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* قصة الطبق */}
+          {item.story && (
+            <div className="bg-amber-50 border-r-4 border-amber-300 p-3 rounded-lg">
+              <h4 className="font-bold text-sm mb-1 flex items-center gap-1 text-amber-800">
+                <Heart className="h-4 w-4" /> {t(lang, 'dishStory')}
+              </h4>
+              <p className="text-xs text-amber-700 whitespace-pre-line">{item.story}</p>
+            </div>
+          )}
+
+          {/* التقييم */}
+          {item.totalReviews > 0 && (
+            <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map(n => (
+                    <Star
+                      key={n}
+                      className={`h-4 w-4 ${n <= Math.round(item.avgRating) ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'}`}
+                    />
+                  ))}
+                </div>
+                <span className="font-bold">{item.avgRating}</span>
+                <span className="text-xs text-muted-foreground">({item.totalReviews})</span>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => { onOpenChange(false); onViewReviews(item) }}>
+                {t(lang, 'reviews')}
+              </Button>
+            </div>
+          )}
+
+          {/* السعر */}
+          <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+            <div>
+              {(item.discountPercent ?? 0) > 0 && (
+                <span className="text-xs text-muted-foreground line-through block">{formatCurrency(item.price)}</span>
+              )}
+              <span className="text-xl font-bold text-primary">{formatCurrency(effectivePrice)}</span>
+            </div>
+            {/* TTS */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onSpeak(item)}
+              className="flex items-center gap-1"
+            >
+              {speaking ? <Square className="h-4 w-4 text-red-500" /> : <Volume2 className="h-4 w-4" />}
+              {speaking ? t(lang, 'stopReading') : t(lang, 'readAloud')}
+            </Button>
+          </div>
+
+          {/* أزرار */}
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => { onOpenChange(false); onAddReview(item) }}
+            >
+              <Star className="h-4 w-4 ml-1" /> {t(lang, 'addReview')}
+            </Button>
+            <Button
+              className="flex-1"
+              onClick={() => { onOpenChange(false); onAdd(item) }}
+              disabled={!item.isAvailable}
+            >
+              <Plus className="h-4 w-4 ml-1" /> {t(lang, 'addToCart')}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// مكوّن مساعد للشارات في نافذة التفاصيل
+function SmartBadges({ item, lang }: { item: MenuItem; lang: Language }) {
+  const badges: { label: string; color: string }[] = []
+  if (item.isSpicy) badges.push({ label: `🌶️ ${t(lang, 'spicy')}`, color: 'bg-red-100 text-red-700' })
+  if (item.isVegetarian) badges.push({ label: `🌱 ${t(lang, 'healthy')}`, color: 'bg-green-100 text-green-700' })
+  if (item.isGlutenFree) badges.push({ label: lang === 'ar' ? '🚫 بدون جلوتين' : '🚫 Gluten free', color: 'bg-amber-100 text-amber-700' })
+  if (item.isNew) badges.push({ label: `🆕 ${t(lang, 'newDishes')}`, color: 'bg-emerald-100 text-emerald-700' })
+  if (item.isChefSpecial) badges.push({ label: `👨‍🍳 ${t(lang, 'chefPicks')}`, color: 'bg-purple-100 text-purple-700' })
+  if (item.isBestSeller) badges.push({ label: `🔥 ${t(lang, 'bestSellers')}`, color: 'bg-orange-100 text-orange-700' })
+
+  if (badges.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {badges.map((b, i) => (
+        <span key={i} className={`text-xs font-medium px-2 py-1 rounded-full ${b.color}`}>{b.label}</span>
+      ))}
+    </div>
+  )
+}
+
+// ============================================================
+//                مكوّنات الحالة (Status Badges)
+// ============================================================
+
+function OrderStatusBadge({ status, lang }: { status: string; lang: Language }) {
+  const map: Record<string, { label: string; color: string }> = {
+    pending: { label: lang === 'ar' ? 'قيد الانتظار' : 'Pending', color: 'bg-gray-100 text-gray-700' },
+    confirmed: { label: lang === 'ar' ? 'مؤكد' : 'Confirmed', color: 'bg-blue-100 text-blue-700' },
+    preparing: { label: lang === 'ar' ? 'قيد التحضير' : 'Preparing', color: 'bg-amber-100 text-amber-700' },
+    ready: { label: lang === 'ar' ? 'جاهز' : 'Ready', color: 'bg-purple-100 text-purple-700' },
+    completed: { label: lang === 'ar' ? 'مكتمل' : 'Completed', color: 'bg-emerald-100 text-emerald-700' },
+    cancelled: { label: lang === 'ar' ? 'ملغى' : 'Cancelled', color: 'bg-red-100 text-red-700' },
+  }
+  const s = map[status] || { label: status, color: 'bg-gray-100 text-gray-700' }
+  return <span className={`text-xs font-medium px-2 py-1 rounded-full ${s.color}`}>{s.label}</span>
+}
+
+// شريط تتبع الطلب (Timeline)
+function OrderTimeline({ status }: { status: string }) {
+  const steps = [
+    { key: 'pending', label: 'استلام', icon: '📥' },
+    { key: 'confirmed', label: 'تأكيد', icon: '✓' },
+    { key: 'preparing', label: 'تحضير', icon: '👨‍🍳' },
+    { key: 'ready', label: 'جاهز', icon: '🔔' },
+    { key: 'completed', label: 'تسليم', icon: '✅' },
+  ]
+  const order = ['pending', 'confirmed', 'preparing', 'ready', 'completed']
+  const currentIdx = order.indexOf(status)
+  const isCancelled = status === 'cancelled'
+
+  if (isCancelled) {
+    return (
+      <div className="bg-red-50 border border-red-200 rounded-lg p-2 text-center">
+        <p className="text-xs text-red-700">❌ تم إلغاء هذا الطلب</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center justify-between">
+      {steps.map((step, i) => {
+        const done = i <= currentIdx
+        const isCurrent = i === currentIdx
+        return (
+          <div key={step.key} className="flex flex-col items-center flex-1 relative">
+            {/* الخط الواصل */}
+            {i < steps.length - 1 && (
+              <div
+                className={`absolute top-3 right-1/2 w-full h-0.5 ${i < currentIdx ? 'bg-primary' : 'bg-muted'}`}
+              />
+            )}
+            <div
+              className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                done ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+              } ${isCurrent ? 'ring-2 ring-primary/40 ring-offset-1' : ''}`}
+            >
+              {done ? step.icon : i + 1}
+            </div>
+            <span className={`text-[10px] mt-1 ${done ? 'text-primary font-medium' : 'text-muted-foreground'}`}>
+              {step.label}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ============================================================
+//                الميزة 15: بطاقة الولاء الكاملة
+// ============================================================
+
+function LoyaltyCard({ info, lang }: { info: LoyaltyInfo; lang: Language }) {
+  const c = info.customer!
+  const tierColors: Record<string, string> = {
+    regular: 'from-gray-400 to-gray-600',
+    silver: 'from-slate-300 to-slate-500',
+    gold: 'from-amber-400 to-yellow-600',
+    platinum: 'from-cyan-300 to-purple-500',
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* البطاقة الرئيسية */}
+      <div className={`bg-gradient-to-br ${tierColors[c.tier]} text-white rounded-xl p-4 shadow-lg`}>
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Crown className="h-5 w-5" />
+            <span className="font-bold">{c.tierLabel}</span>
+          </div>
+          <Trophy className="h-5 w-5 opacity-80" />
+        </div>
+        <p className="text-2xl font-bold">{c.loyaltyPoints}</p>
+        <p className="text-xs opacity-90 mb-3">{t(lang, 'points')}</p>
+        <div className="text-xs opacity-90 space-y-0.5">
+          <div className="flex justify-between">
+            <span>{lang === 'ar' ? 'قيمة النقاط' : 'Points value'}</span>
+            <span className="font-medium">{formatCurrency(c.pointsValue)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>{lang === 'ar' ? 'رصيد المحفظة' : 'Wallet balance'}</span>
+            <span className="font-medium">{formatCurrency(c.balance)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>{lang === 'ar' ? 'إجمالي الإنفاق' : 'Total spent'}</span>
+            <span className="font-medium">{formatCurrency(c.totalSpent)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>{lang === 'ar' ? 'عدد الطلبات' : 'Total orders'}</span>
+            <span className="font-medium">{c.totalOrders}</span>
+          </div>
+        </div>
+        <p className="text-[10px] opacity-70 mt-3">
+          {t(lang, 'memberSince')}: {new Date(c.memberSince).toLocaleDateString('ar-SD')}
+        </p>
+      </div>
+
+      {/* شريط التقدم نحو الفئة التالية */}
+      {c.nextTier && (
+        <div className="p-3 bg-muted/50 rounded-lg">
+          <div className="flex items-center justify-between text-xs mb-2">
+            <span className="text-muted-foreground">
+              {lang === 'ar' ? 'التقدم نحو فئة' : 'Progress to'} <strong>{c.nextTierLabel}</strong>
+            </span>
+            <span className="font-medium text-primary">{c.progressToNext}%</span>
+          </div>
+          <Progress value={c.progressToNext} className="h-2" />
+          <p className="text-xs text-muted-foreground mt-2">
+            {lang === 'ar' ? 'يبقى' : 'Remaining'}: {formatCurrency(c.remainingToNext)}
+          </p>
+        </div>
+      )}
+
+      {/* المكافآت */}
+      {info.rewards && info.rewards.length > 0 && (
+        <div>
+          <h4 className="font-bold text-sm mb-2 flex items-center gap-1">
+            <Gift className="h-4 w-4" /> {t(lang, 'availableRewards')}
+          </h4>
+          <div className="space-y-2">
+            {info.rewards.map(r => (
+              <div
+                key={r.id}
+                className={`flex items-center gap-2 p-2 rounded-lg border ${
+                  r.available ? 'bg-emerald-50 border-emerald-200' : 'bg-muted/30 border-border opacity-70'
+                }`}
+              >
+                <span className="text-xl">{r.icon}</span>
+                <div className="flex-1">
+                  <p className="text-sm font-medium">{r.name}</p>
+                  <p className="text-xs text-muted-foreground">{r.pointsCost} {t(lang, 'points')}</p>
+                </div>
+                {r.available ? (
+                  <Badge className="bg-emerald-600 text-white">{lang === 'ar' ? 'متاح' : 'Ready'}</Badge>
+                ) : (
+                  <Lock className="h-4 w-4 text-muted-foreground" />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+//                مكوّن مساعد لأيقونة الفئة
+// ============================================================
+
+function TierIcon({ tier, className }: { tier: string; className?: string }) {
+  const map: Record<string, React.ReactNode> = {
+    regular: <User className={className} />,
+    silver: <Award className={className} />,
+    gold: <Trophy className={className} />,
+    platinum: <Crown className={className} />,
+  }
+  return <>{map[tier] || <User className={className} />}</>
 }

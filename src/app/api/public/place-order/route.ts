@@ -85,25 +85,32 @@ export async function POST(request: NextRequest) {
       quantity: number
       price: number
       notes?: string
+      customizations?: any
+      customizationsPrice?: number
     }) => {
       const menuItem = it.menuItemId ? menuItemMap.get(it.menuItemId) : null
       if (it.menuItemId && !menuItem) {
         throw new Error(`الصنف "${it.name}" غير متاح حالياً`)
       }
       const qty = Math.max(1, Number(it.quantity) || 1)
-      const price = Number(it.price) || 0
+      const basePrice = Number(it.price) || 0
+      const customizationsPrice = Number(it.customizationsPrice) || 0
+      const unitPrice = basePrice + customizationsPrice
       return {
         menuItemId: menuItem?.id || null,
         name: it.name,
         quantity: qty,
-        price,
-        total: qty * price,
+        price: basePrice,
+        customizations: it.customizations ? JSON.stringify(it.customizations) : null,
+        customizationsPrice,
+        total: qty * unitPrice,
         notes: it.notes?.trim() || null,
       }
     })
 
     const subtotal = orderItemsData.reduce((s, it) => s + it.total, 0)
-    const total = subtotal
+    const tip = Number(body.tip) || 0
+    const total = subtotal + tip
     // حساب عدد الأطباق الإجمالي
     const itemCount = orderItemsData.reduce((s, it) => s + it.quantity, 0)
 
@@ -148,8 +155,10 @@ export async function POST(request: NextRequest) {
           customerPhone: customerPhone?.trim() || null,
           tableNumber: tableNumber?.trim() || null,
           subtotal,
+          tip,
           total,
           paymentMethod,
+          paymentStatus: paymentMethod === 'wallet' ? 'paid' : 'pending',
           status: 'pending',
           notes: notes?.trim() || null,
           orderType,

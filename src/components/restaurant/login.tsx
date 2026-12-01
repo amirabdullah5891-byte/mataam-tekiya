@@ -136,7 +136,7 @@ export default function LoginClient({ needsSetup }: { needsSetup: boolean }) {
         {/* شعار واسم المطعم */}
         <div className="text-center mb-6">
           <div className="inline-flex w-32 h-32 rounded-2xl items-center justify-center shadow-lg mb-3 overflow-hidden bg-white border-4 border-primary/20">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            { }
             <img
               src="/restaurant-logo.png"
               alt="شعار مطعم التكية"

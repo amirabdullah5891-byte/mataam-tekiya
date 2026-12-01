@@ -88,13 +88,54 @@ model MenuItem {
   isAvailable Boolean        @default(true) // متاح حالياً (نفد من المخزون مؤقتاً)
   description String?
   imageUrl    String?        // رابط صورة الطبق (محلي أو خارجي)
-  prepTime   Int?            // وقت التحضير بالدقائق
+  videoUrl    String?        // رابط فيديو قصير للطبق (5-10 ثوان)
+  prepTime    Int?           // وقت التحضير بالدقائق
+  // ============ الشارات الذكية ============
+  isVegetarian  Boolean     @default(false) // نباتي
+  isSpicy        Boolean     @default(false) // حار
+  isGlutenFree   Boolean     @default(false) // بدون جلوتين
+  isNew          Boolean     @default(false) // طبق جديد
+  isChefSpecial  Boolean     @default(false) // اختيار الشيف
+  isBestSeller   Boolean     @default(false) // الأكثر مبيعاً
+  discountPercent Float      @default(0)     // نسبة الخصم %
+  // ============ المعلومات الغذائية ============
+  calories       Int?        // السعرات الحرارية
+  protein        Float?      // البروتين (جم)
+  carbs          Float?      // الكربوهيدرات (جم)
+  fat            Float?      // الدهون (جم)
+  ingredients    String?     // المكونات (نص متعدد الأسطر)
+  story          String?     // قصة الطبق / وصفة الجدة
+  // ============ الترجمات متعددة اللغات ============
+  nameEn         String?     // الاسم بالإنجليزية
+  nameFr         String?     // الاسم بالفرنسية
+  descriptionEn  String?     // الوصف بالإنجليزية
+  descriptionFr  String?     // الوصف بالفرنسية
+  // ============ العلاقات ============
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   invoiceItems InvoiceItem[]
   orderItems  CustomerOrderItem[]
   reviews     Review[]
   recipe      Recipe?
+  customizations MenuItemCustomization[] // التخصيصات (إضافات، أحجام، إلخ)
+}
+
+// ============ تخصيصات الأطباق - Customizations ============
+// إضافات، أحجام، مستوى حراوة، خيارات
+model MenuItemCustomization {
+  id          String   @id @default(cuid())
+  menuItemId  String
+  menuItem    MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  type        String   // addon (إضافة), size (حجم), spice_level (حراوة), option (خيار)
+  name        String   // اسم الخيار (مثل: "جبنة إضافية", "وسط", "حار")
+  nameEn      String?  // الاسم بالإنجليزية
+  price       Float    @default(0) // السعر الإضافي
+  isRequired  Boolean  @default(false) // هل هو خيار إجباري
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+
+  @@index([menuItemId])
+  @@index([type])
 }
 
 // تقييمات الأطباق من الزبائن
@@ -350,8 +391,11 @@ model CustomerOrder {
   items           CustomerOrderItem[]
   subtotal        Float               @default(0)
   deliveryFee     Float               @default(0)
+  discount        Float               @default(0)
+  tip             Float               @default(0) // الإكرامية
   total           Float               @default(0)
-  paymentMethod   String              @default("cash") // cash, wallet
+  paymentMethod   String              @default("cash") // cash, wallet, online
+  paymentStatus   String              @default("pending") // pending, paid, failed
   status          String              @default("pending") // pending, confirmed, preparing, ready, completed, cancelled
   notes           String?
   // حقول نوع الطلب
@@ -363,6 +407,13 @@ model CustomerOrder {
   acceptedBy      User?               @relation(fields: [acceptedById], references: [id])
   acceptedAt      DateTime?
   completedAt     DateTime?
+  // تتبع مراحل الطلب
+  confirmedAt     DateTime?
+  preparingAt     DateTime?
+  readyAt         DateTime?
+  // تقييم الطلب بعد الإكتمال
+  orderRating     Int?                // 1-5 نجوم
+  orderFeedback   String?             // ملاحظات الزبون
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
@@ -373,16 +424,18 @@ model CustomerOrder {
 
 // بنود طلب الزبون
 model CustomerOrderItem {
-  id          String        @id @default(cuid())
-  orderId     String
-  order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  menuItemId  String?
-  menuItem    MenuItem?     @relation(fields: [menuItemId], references: [id])
-  name        String
-  quantity    Int           @default(1)
-  price       Float
-  total       Float         @default(0)
-  notes       String?       // ملاحظات على البند (بدون بصل، حار، إلخ)
+  id              String        @id @default(cuid())
+  orderId         String
+  order           CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId      String?
+  menuItem        MenuItem?     @relation(fields: [menuItemId], references: [id])
+  name            String
+  quantity        Int           @default(1)
+  price           Float         // السعر الأساسي
+  customizations  String?       // JSON string للتخصيصات المختارة
+  customizationsPrice Float     @default(0) // إضافي للتخصيصات
+  total           Float         @default(0)
+  notes           String?       // ملاحظات على البند (بدون بصل، حار، إلخ)
 
   @@index([orderId])
   @@index([menuItemId])
