@@ -12,8 +12,20 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status')
     const limit = Number(searchParams.get('limit') || '50')
 
-    const where: { status?: string } = {}
-    if (status && status !== 'all') where.status = status
+    const where: { status?: string; OR?: any[] } = {}
+    if (status && status !== 'all') {
+      if (status === 'active') {
+        // الطلبات النشطة فقط (لغرفة المناولة)
+        where.OR = [
+          { status: 'pending' },
+          { status: 'confirmed' },
+          { status: 'preparing' },
+          { status: 'ready' },
+        ]
+      } else {
+        where.status = status
+      }
+    }
 
     const orders = await db.customerOrder.findMany({
       where,

@@ -125,6 +125,12 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         settings: false,
         sms: false,
       }
+    case 'kitchen':
+      // غرفة المناولة: لا صلاحيات إدارية - يرى فقط شاشة الطلبات
+      return ALL_PERMISSIONS.reduce(
+        (acc, p) => ({ ...acc, [p.key]: false }),
+        {} as Record<PermissionKey, boolean>
+      )
     default:
       return ALL_PERMISSIONS.reduce((acc, p) => ({ ...acc, [p.key]: false }), {} as Record<PermissionKey, boolean>)
   }

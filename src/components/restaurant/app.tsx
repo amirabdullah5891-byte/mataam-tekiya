@@ -42,6 +42,7 @@ import Journal from './journal'
 import SettingsPage from './settings'
 import SmsManagement from './sms'
 import CashierPOS from './cashier-pos'
+import KitchenDisplay from './kitchen-display'
 import InstallPWAButton from './install-pwa'
 
 export type AppUser = {
@@ -145,6 +146,7 @@ const roleLabel: Record<string, string> = {
   admin: 'مدير',
   manager: 'مشرف',
   cashier: 'كاشير',
+  kitchen: 'غرفة المناولة',
 }
 
 type SidebarContentProps = {
@@ -323,6 +325,33 @@ export default function AppClient({ user }: { user: AppUser }) {
             <CashierPOS user={user} />
           </div>
         </main>
+        <InstallPWAButton />
+      </div>
+    )
+  }
+
+  // ============ وضع غرفة المناولة: شاشة عرض الطلبات فقط ============
+  // المستخدم بدور kitchen يرى فقط شاشة عرض طلبات الزبائن (Kitchen Display)
+  if (user.role === 'kitchen') {
+    return (
+      <div className="min-h-screen bg-background">
+        <header className="sticky top-0 z-30 border-b bg-card/90 backdrop-blur-md">
+          <div className="flex items-center justify-between p-3">
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                <Utensils className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold leading-tight">{RESTAURANT_INFO.name}</p>
+                <p className="text-xs text-muted-foreground">{user.name} • غرفة المناولة</p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={handleSignOut}>
+              <LogOut className="h-4 w-4 ml-1" /> خروج
+            </Button>
+          </div>
+        </header>
+        <KitchenDisplay user={user} />
         <InstallPWAButton />
       </div>
     )

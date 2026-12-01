@@ -5,7 +5,7 @@ import { ALL_PERMISSIONS, JOB_TITLES, parsePermissions } from '@/lib/permissions
 import { useEffect, useState, useCallback } from 'react'
 import {
   Plus, Loader2, Users, Edit, UserCheck, UserX,
-  Shield, User as UserIcon, UserCog,
+  Shield, User as UserIcon, UserCog, Utensils,
 } from 'lucide-react'
 import {
   Card, CardContent, CardHeader, CardTitle, CardDescription,
@@ -50,6 +50,7 @@ const ROLES = [
   { id: 'admin', label: 'مدير', icon: <Shield className="h-4 w-4" />, color: '#dc2626' },
   { id: 'manager', label: 'مشرف', icon: <UserCog className="h-4 w-4" />, color: '#d97706' },
   { id: 'cashier', label: 'كاشير', icon: <UserIcon className="h-4 w-4" />, color: '#16a34a' },
+  { id: 'kitchen', label: 'غرفة المناولة', icon: <Utensils className="h-4 w-4" />, color: '#7c3aed' },
 ]
 
 export default function UsersManagement({ currentUser }: { currentUser: AppUser }) {
