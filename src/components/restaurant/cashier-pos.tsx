@@ -294,6 +294,7 @@ export default function CashierPOS({ user }: { user: AppUser }) {
   const handleReceivePayment = async (order: CustomerOrder) => {
     setPayingOrderId(order.id)
     try {
+      // 1. استلام الدفع (تحديث حالة الطلب)
       const res = await apiFetch(`/api/customer-orders/${order.id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -324,6 +325,22 @@ export default function CashierPOS({ user }: { user: AppUser }) {
             }
           : o
       ))
+
+      // 2. استخراج فاتورة تلقائياً بعد الدفع
+      try {
+        const invRes = await apiFetch(`/api/customer-orders/${order.id}/invoice`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        })
+        const invJson = await invRes.json()
+        if (invRes.ok && invJson.invoice?.id) {
+          toast.success(`تم استخراج الفاتورة ${invJson.invoice.invoiceNumber}`)
+          // فتح نافذة طباعة الفاتورة
+          window.open(`/api/invoices/${invJson.invoice.id}/print`, '_blank')
+        }
+      } catch {
+        toast.error('تم الدفع لكن فشل استخراج الفاتورة')
+      }
     } catch {
       toast.error('خطأ في الاتصال')
       playSound('error')
@@ -363,11 +380,16 @@ export default function CashierPOS({ user }: { user: AppUser }) {
   }
 
   // ============ فلترة الطلبات ============
+  // طلبات الزبون (من المنيو) تصدر فقط للكاشير الذي اختاره الزبون
+  // طلبات الكاشier (من POS) يراها الكاشير الذي أنشأها
   const mineOrAll = (o: CustomerOrder) => {
     if (filter === 'mine') {
-      return o.cashierCode === cashierCode || !o.cashierCode
+      // الطلب مخصص لي إذا: cashierCode يطابق كودي
+      // أو الطلب من كاشير (orderSource=cashier) وأنشأته أنا (waiterName يطابق اسمي)
+      return o.cashierCode === cashierCode ||
+             (o.orderSource === 'cashier' && o.waiterName === user.name)
     }
-    return true
+    return true // فلتر "الكل" - يعرض كل الطلبات
   }
 
   const pendingOrders = orders.filter(o => {
