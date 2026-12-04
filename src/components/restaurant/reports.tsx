@@ -6,6 +6,7 @@ import {
   BarChart3, Download, Loader2, TrendingUp, Receipt, Coins,
   ShoppingBag, Calendar as CalendarIcon, Boxes, Truck, Wallet,
   AlertTriangle, Upload,
+  Package, CheckCircle2, XCircle, RotateCcw, Clock, DollarSign, Eye,
 } from 'lucide-react'
 import {
   Card, CardContent, CardHeader, CardTitle, CardDescription,
@@ -18,6 +19,9 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -420,8 +424,9 @@ export default function Reports() {
 
       {/* تبويبات التقارير الإضافية */}
       <Tabs defaultValue="sales" className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="sales">المبيعات</TabsTrigger>
+          <TabsTrigger value="orders">الطلبات</TabsTrigger>
           <TabsTrigger value="inventory">المخزون</TabsTrigger>
           <TabsTrigger value="suppliers">الموردون</TabsTrigger>
           <TabsTrigger value="expenses">المصروفات</TabsTrigger>
@@ -432,6 +437,9 @@ export default function Reports() {
               تقارير المبيعات معروضة في الأعلى ↑
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="orders">
+          <OrdersReport />
         </TabsContent>
         <TabsContent value="inventory">
           <InventoryReport />
@@ -735,6 +743,349 @@ function ExpensesReport() {
           </ScrollArea>
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+// ============ تقرير الطلبات (مكتملة/ملغاة/مسترجعة) ============
+function OrdersReport() {
+  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState<any>(null)
+  const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'all'>('today')
+  const [viewOrder, setViewOrder] = useState<any>(null)
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await apiFetch(`/api/reports/orders?period=${period}`)
+      const json = await res.json()
+      setData(json)
+    } catch {
+      toast.error('فشل في جلب التقرير')
+    } finally {
+      setLoading(false)
+    }
+  }, [period])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
+  if (!data) return null
+
+  const { summary, financial, refundedOrders, cancelledOrders, cashierStats, dailyTrend } = data
+
+  return (
+    <div className="space-y-4">
+      {/* أزرار الفترة */}
+      <div className="flex gap-2">
+        {(['today', 'week', 'month', 'all'] as const).map(p => (
+          <Button
+            key={p}
+            size="sm"
+            variant={period === p ? 'default' : 'outline'}
+            onClick={() => setPeriod(p)}
+          >
+            {p === 'today' ? 'اليوم' : p === 'week' ? 'الأسبوع' : p === 'month' ? 'الشهر' : 'الكل'}
+          </Button>
+        ))}
+      </div>
+
+      {/* بطاقات الإحصائيات */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-1">
+              <Package className="h-4 w-4 text-blue-500" />
+              <p className="text-xs text-muted-foreground">إجمالي الطلبات</p>
+            </div>
+            <p className="text-2xl font-bold">{summary.totalOrders}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-1">
+              <CheckCircle2 className="h-4 w-4 text-green-500" />
+              <p className="text-xs text-muted-foreground">مكتملة</p>
+            </div>
+            <p className="text-2xl font-bold text-green-600">{summary.completedOrders}</p>
+            <p className="text-xs text-muted-foreground">{summary.completionRate}%</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-1">
+              <XCircle className="h-4 w-4 text-red-500" />
+              <p className="text-xs text-muted-foreground">ملغاة</p>
+            </div>
+            <p className="text-2xl font-bold text-red-600">{summary.cancelledOrders}</p>
+            <p className="text-xs text-muted-foreground">{summary.cancellationRate}%</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-1">
+              <RotateCcw className="h-4 w-4 text-orange-500" />
+              <p className="text-xs text-muted-foreground">مسترجعة</p>
+            </div>
+            <p className="text-2xl font-bold text-orange-600">{summary.refundedOrders}</p>
+            <p className="text-xs text-muted-foreground">{summary.refundRate}%</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-1">
+              <Clock className="h-4 w-4 text-amber-500" />
+              <p className="text-xs text-muted-foreground">قيد التنفيذ</p>
+            </div>
+            <p className="text-2xl font-bold text-amber-600">{summary.activeOrders + summary.pendingOrders}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-2 mb-1">
+              <DollarSign className="h-4 w-4 text-emerald-500" />
+              <p className="text-xs text-muted-foreground">صافي الإيراد</p>
+            </div>
+            <p className="text-lg font-bold text-emerald-600">{formatCurrency(financial.netRevenue)}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* الإحصائيات المالية */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card>
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground">إجمالي الإيراد</p>
+            <p className="text-lg font-bold text-green-600">{formatCurrency(financial.totalRevenue)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground">مبالغ مسترجعة</p>
+            <p className="text-lg font-bold text-red-600">{formatCurrency(financial.totalRefunded)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground">إكراميات</p>
+            <p className="text-lg font-bold">{formatCurrency(financial.totalTips)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground">متوسط قيمة الطلب</p>
+            <p className="text-lg font-bold">{formatCurrency(financial.averageOrderValue)}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* اتجاه الطلبات اليومي */}
+      {dailyTrend && dailyTrend.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">📊 اتجاه الطلبات (آخر 7 أيام)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {dailyTrend.map((day: any, i: number) => (
+                <div key={i} className="flex items-center gap-3 text-sm">
+                  <span className="w-16 text-muted-foreground">{day.day}</span>
+                  <div className="flex-1 flex gap-2">
+                    <Badge className="bg-green-500">✅ {day.completed}</Badge>
+                    <Badge className="bg-red-500">❌ {day.cancelled}</Badge>
+                    <Badge className="bg-orange-500">↩️ {day.refunded}</Badge>
+                  </div>
+                  <span className="font-bold text-emerald-600">{formatCurrency(day.revenue)}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* إحصائيات الكاشيرات */}
+      {cashierStats && cashierStats.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">👨‍💼 أداء الكاشيرات</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>كود الكاشير</TableHead>
+                  <TableHead>عدد الطلبات</TableHead>
+                  <TableHead>الإيراد</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {cashierStats.map((c: any, i: number) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-mono font-bold">{c.cashierCode}</TableCell>
+                    <TableCell>{c.orderCount}</TableCell>
+                    <TableCell className="font-bold text-emerald-600">{formatCurrency(c.totalRevenue)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* الطلبات المسترجعة */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <RotateCcw className="h-5 w-5 text-orange-500" />
+            الطلبات المسترجعة ({refundedOrders?.length || 0})
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {refundedOrders && refundedOrders.length > 0 ? (
+            <ScrollArea className="max-h-[400px]">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>رقم الطلب</TableHead>
+                    <TableHead>الزبون</TableHead>
+                    <TableHead>المبلغ</TableHead>
+                    <TableHead>طريقة الدفع</TableHead>
+                    <TableHead>المصدر</TableHead>
+                    <TableHead>تاريخ الاسترجاع</TableHead>
+                    <TableHead>الإجراءات</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {refundedOrders.map((order: any) => (
+                    <TableRow key={order.id}>
+                      <TableCell className="font-mono text-xs">{order.orderNumber}</TableCell>
+                      <TableCell>{order.customerName || 'زبون'}</TableCell>
+                      <TableCell className="font-bold text-red-600">{formatCurrency(order.total)}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline">
+                          {order.paymentMethod === 'cash' ? 'نقد' : 'محفظة'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={order.orderSource === 'cashier' ? 'bg-purple-500' : 'bg-sky-500'}>
+                          {order.orderSource === 'cashier' ? 'كاشير' : 'زبون'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {formatDateTime(order.updatedAt)}
+                      </TableCell>
+                      <TableCell>
+                        <Button size="sm" variant="outline" onClick={() => setViewOrder(order)}>
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </ScrollArea>
+          ) : (
+            <p className="text-center text-muted-foreground py-8">لا توجد طلبات مسترجعة</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* الطلبات الملغاة */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <XCircle className="h-5 w-5 text-red-500" />
+            الطلبات الملغاة ({cancelledOrders?.length || 0})
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {cancelledOrders && cancelledOrders.length > 0 ? (
+            <ScrollArea className="max-h-[400px]">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>رقم الطلب</TableHead>
+                    <TableHead>الزبون</TableHead>
+                    <TableHead>المبلغ</TableHead>
+                    <TableHead>المصدر</TableHead>
+                    <TableHead>تاريخ الإلغاء</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {cancelledOrders.map((order: any) => (
+                    <TableRow key={order.id}>
+                      <TableCell className="font-mono text-xs">{order.orderNumber}</TableCell>
+                      <TableCell>{order.customerName || 'زبون'}</TableCell>
+                      <TableCell className="font-bold text-red-600">{formatCurrency(order.total)}</TableCell>
+                      <TableCell>
+                        <Badge className={order.orderSource === 'cashier' ? 'bg-purple-500' : 'bg-sky-500'}>
+                          {order.orderSource === 'cashier' ? 'كاشير' : 'زبون'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {formatDateTime(order.updatedAt)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </ScrollArea>
+          ) : (
+            <p className="text-center text-muted-foreground py-8">لا توجد طلبات ملغاة</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* نافذة عرض تفاصيل الطلب المسترجع */}
+      {viewOrder && (
+        <Dialog open={!!viewOrder} onOpenChange={() => setViewOrder(null)}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>تفاصيل الطلب {viewOrder.orderNumber}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3">
+              <div className="text-sm space-y-1">
+                <p><strong>الزبون:</strong> {viewOrder.customerName || 'زبون'}</p>
+                {viewOrder.customerPhone && <p><strong>الهاتف:</strong> {viewOrder.customerPhone}</p>}
+                <p><strong>المبلغ:</strong> {formatCurrency(viewOrder.total)}</p>
+                <p><strong>طريقة الدفع:</strong> {viewOrder.paymentMethod === 'cash' ? 'نقد' : 'محفظة'}</p>
+                <p><strong>المصدر:</strong> {viewOrder.orderSource === 'cashier' ? 'كاشير' : 'زبون'}</p>
+                {viewOrder.cashierCode && <p><strong>كود الكاشير:</strong> {viewOrder.cashierCode}</p>}
+                <p><strong>تاريخ الإنشاء:</strong> {formatDateTime(viewOrder.createdAt)}</p>
+                <p><strong>تاريخ الاسترجاع:</strong> {formatDateTime(viewOrder.updatedAt)}</p>
+              </div>
+              {viewOrder.notes && (
+                <div className="bg-orange-50 border border-orange-200 p-3 rounded-lg text-sm">
+                  <p className="font-semibold text-orange-700 mb-1">ملاحظات الاسترجاع:</p>
+                  <p className="text-orange-600">{viewOrder.notes}</p>
+                </div>
+              )}
+              {viewOrder.items && viewOrder.items.length > 0 && (
+                <div>
+                  <p className="font-semibold text-sm mb-2">البنود:</p>
+                  <div className="space-y-1 text-sm">
+                    {viewOrder.items.map((item: any, i: number) => (
+                      <div key={i} className="flex justify-between">
+                        <span>{item.quantity}× {item.name}</span>
+                        <span>{formatCurrency(item.total)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
