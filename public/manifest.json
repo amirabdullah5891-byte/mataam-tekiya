@@ -4,9 +4,10 @@
   "description": "نظام حسابات متكامل لإدارة مبيعات ومشتريات ومخزون مطعم التكية - أبو أمنة الشعبي",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "/",
+  "start_url": "/mobile-app",
   "scope": "/",
   "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#fff7ed",
   "theme_color": "#d97706",
@@ -25,7 +26,34 @@
       "purpose": "any maskable"
     }
   ],
+  "screenshots": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "لوحة تحكم مطعم التكية"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "تطبيق زبون مطعم التكية"
+    }
+  ],
+  "prefer_related_applications": false,
   "shortcuts": [
+    {
+      "name": "تطبيق الزبون",
+      "url": "/mobile-app",
+      "description": "محفظتي ونقاطي وسجل الطلبات"
+    },
+    {
+      "name": "كشك الطلب الذاتي",
+      "url": "/kiosk",
+      "description": "اطلب بنفسك من شاشة اللمس"
+    },
     {
       "name": "طلبات الزبائن",
       "url": "/?tab=customerOrders",

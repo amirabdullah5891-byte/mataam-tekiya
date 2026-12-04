@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Receipt, ShoppingCart, Boxes, Wallet,
   Truck, BarChart3, Users, Utensils, LogOut, Menu, ChevronLeft, Bell, QrCode, Star, Shield,
   Clock, Ticket, Award, ChefHat, FileText, ClipboardList, PackageCheck,
-  MessageSquare, Settings,
+  MessageSquare, Settings, Coins, Bot, Scale, Megaphone, Smartphone,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -44,6 +44,10 @@ import SmsManagement from './sms'
 import CashierPOS from './cashier-pos'
 import KitchenDisplay from './kitchen-display'
 import InstallPWAButton from './install-pwa'
+import CostTracking from './cost-tracking'
+import AiForecast from './ai-forecast'
+import FinancialStatements from './financial-statements'
+import Marketing from './marketing'
 
 export type AppUser = {
   id: string
@@ -82,6 +86,10 @@ type Tab =
   | 'journal'
   | 'settings'
   | 'sms'
+  | 'costTracking'
+  | 'aiForecast'
+  | 'financialStatements'
+  | 'marketing'
 
 const NAV_SECTIONS: {
   title: string
@@ -112,6 +120,7 @@ const NAV_SECTIONS: {
       { id: 'suppliers', label: 'الموردون', icon: <Truck className="h-5 w-5" /> },
       { id: 'expenses', label: 'المصروفات', icon: <Wallet className="h-5 w-5" /> },
       { id: 'reviews', label: 'تقييمات الأطباق', icon: <Star className="h-5 w-5" /> },
+      { id: 'marketing', label: 'الحملات التسويقية', icon: <Megaphone className="h-5 w-5" /> },
     ],
   },
   {
@@ -130,6 +139,7 @@ const NAV_SECTIONS: {
       { id: 'assets', label: 'الأصول الثابتة', icon: <Boxes className="h-5 w-5" /> },
       { id: 'accounts', label: 'الحسابات المالية', icon: <FileText className="h-5 w-5" /> },
       { id: 'journal', label: 'القيود المحاسبية', icon: <Receipt className="h-5 w-5" /> },
+      { id: 'financialStatements', label: 'القوائم المالية', icon: <Scale className="h-5 w-5" />, adminOnly: true },
       { id: 'sms', label: 'سجل SMS', icon: <MessageSquare className="h-5 w-5" /> },
       { id: 'settings', label: 'الإعدادات', icon: <Settings className="h-5 w-5" />, adminOnly: true },
     ],
@@ -138,6 +148,8 @@ const NAV_SECTIONS: {
     title: 'النظام',
     items: [
       { id: 'reports', label: 'التقارير', icon: <BarChart3 className="h-5 w-5" /> },
+      { id: 'costTracking', label: 'تتبع التكلفة', icon: <Coins className="h-5 w-5" /> },
+      { id: 'aiForecast', label: 'التنبؤ بالذكاء الاصطناعي', icon: <Bot className="h-5 w-5" /> },
       { id: 'audit', label: 'سجل الأحداث', icon: <Shield className="h-5 w-5" /> },
       { id: 'users', label: 'المستخدمون', icon: <Users className="h-5 w-5" />, adminOnly: true },
     ],
@@ -178,7 +190,7 @@ function SidebarContent({ user, tab, onSelectTab, onSignOut }: SidebarContentPro
 
       {/* روابط التنقل */}
       <nav className="flex-1 overflow-y-auto p-3 space-y-4">
-        {/* روابط العموم */}
+        {/* روابط واجهة الزبون */}
         <div>
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-3 mb-2">
             واجهة الزبون
@@ -192,6 +204,24 @@ function SidebarContent({ user, tab, onSelectTab, onSignOut }: SidebarContentPro
             >
               <Utensils className="h-5 w-5" />
               <span className="flex-1">عرض المنيو</span>
+            </a>
+            <a
+              href="/kiosk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-right text-muted-foreground hover:text-foreground hover:bg-muted"
+            >
+              <ShoppingCart className="h-5 w-5" />
+              <span className="flex-1">كشك الطلب الذاتي</span>
+            </a>
+            <a
+              href="/mobile-app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-right text-muted-foreground hover:text-foreground hover:bg-muted"
+            >
+              <Smartphone className="h-5 w-5" />
+              <span className="flex-1">تطبيق الجوال</span>
             </a>
             <a
               href="/qrcode"
@@ -417,6 +447,10 @@ export default function AppClient({ user }: { user: AppUser }) {
             {tab === 'accounts' && <Accounts user={user} />}
             {tab === 'journal' && <Journal user={user} />}
             {tab === 'sms' && <SmsManagement user={user} />}
+            {tab === 'costTracking' && <CostTracking user={user} />}
+            {tab === 'aiForecast' && (user.role === 'admin' || user.role === 'manager') && <AiForecast user={user} />}
+            {tab === 'financialStatements' && user.role === 'admin' && <FinancialStatements user={user} />}
+            {tab === 'marketing' && (user.role === 'admin' || user.role === 'manager') && <Marketing user={user} />}
             {tab === 'settings' && user.role === 'admin' && <SettingsPage user={user} />}
             {tab === 'reports' && <Reports />}
             {tab === 'audit' && user.role !== 'cashier' && <AuditLogView user={user} />}

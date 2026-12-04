@@ -62,6 +62,8 @@ model User {
   assets             Asset[]
   journalEntries     JournalEntry[]
   settingUpdates     SystemSetting[]
+  marketingCampaigns MarketingCampaign[]
+  marketingTemplates MarketingTemplate[]
 }
 
 // جلسات تسجيل الدخول - بديل موثوق عن NextAuth JWT
@@ -149,10 +151,18 @@ model Review {
   rating     Int      // 1-5 نجوم
   comment    String?
   isHidden   Boolean  @default(false) // يمكن للمدير إخفاء التقييمات المسيئة
+  // ============ نظام الردود وتحليل المشاعر ============
+  staffResponse     String?   // رد المطبخ على التقييم
+  staffResponseById String?   // المستخدم الذي رد على التقييم
+  staffRespondedAt  DateTime? // وقت الرد
+  sentimentScore    Float?    // درجة المشاعر (-1 إلى 1: سلبي إلى إيجابي)
+  sentimentLabel    String?   // positive, neutral, negative
+  images            String?   // JSON array of image URLs مرفقة بالتقييم
   createdAt  DateTime @default(now())
 
   @@index([menuItemId])
   @@index([createdAt])
+  @@index([sentimentLabel])
 }
 
 // إشعارات الزبائن (محاكاة SMS)
@@ -994,4 +1004,46 @@ model SmsLog {
   @@index([type])
   @@index([status])
   @@index([createdAt])
+}
+
+// ============ الحملات التسويقية - Marketing Campaigns ============
+// حملات SMS / WhatsApp للزبائن (عروض، تهنئات، استبيانات)
+model MarketingCampaign {
+  id               String   @id @default(cuid())
+  title            String   // عنوان الحملة
+  message          String   // نص الرسالة
+  targetGroup      String   @default("all") // all, gold, silver, regular, specific
+  targetPhones     String?  // JSON array لأرقام محددة (لـ specific)
+  status           String   @default("draft") // draft, sending, sent, failed
+  totalSent        Int      @default(0) // عدد الرسائل المُرسلة بنجاح
+  totalFailed      Int      @default(0) // عدد الرسائل الفاشلة
+  totalRecipients  Int      @default(0) // العدد الإجمالي للمستلمين
+  scheduledAt      DateTime?
+  sentAt           DateTime?
+  createdById      String?
+  createdBy        User?    @relation(fields: [createdById], references: [id])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([status])
+  @@index([targetGroup])
+  @@index([createdAt])
+}
+
+// ============ قوالب الرسائل التسويقية - Marketing Templates ============
+// قوالب جاهزة للرسائل: عروض، تهنئات، استبيانات
+model MarketingTemplate {
+  id          String   @id @default(cuid())
+  name        String   // اسم القالب
+  category    String   @default("promotion") // promotion, greeting, survey, reminder, other
+  message     String   // نص القالب (يدعم متغيرات: {name}, {phone}, {points}, {lastOrder})
+  variables   String?  // JSON array لأسماء المتغيرات المدعومة
+  isActive    Boolean  @default(true)
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+  @@index([isActive])
 }
