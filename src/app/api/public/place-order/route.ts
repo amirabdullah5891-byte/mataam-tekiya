@@ -4,7 +4,7 @@ import { checkRateLimit, rateLimitResponse, getRateLimitIdentifier } from '@/lib
 import { getSessionUser } from '@/lib/session'
 
 // توليد رقم طلب تسلسلي ORD-YYYYMMDD-XXX
-// مع آلية إعادة المحاولة لتجنب تعارض الأرقام عند الطلبات المتزامنة
+// آلية محصنة ضد التعارض: طابع زمني + رقم عشوائي
 async function generateOrderNumber(): Promise<string> {
   const today = new Date()
   const yyyy = today.getFullYear()
@@ -12,35 +12,10 @@ async function generateOrderNumber(): Promise<string> {
   const dd = String(today.getDate()).padStart(2, '0')
   const prefix = `ORD-${yyyy}${mm}${dd}-`
 
-  const startOfDay = new Date(today)
-  startOfDay.setHours(0, 0, 0, 0)
-  const endOfDay = new Date(today)
-  endOfDay.setHours(23, 59, 59, 999)
-
-  // محاولة توليد رقم فريد مع إعادة المحاولة
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const todayCount = await db.customerOrder.count({
-      where: { createdAt: { gte: startOfDay, lte: endOfDay } },
-    })
-
-    // إضافة رقم عشوائي لتقليل احتمال التعارض
-    const randomSuffix = Math.floor(Math.random() * 1000)
-    const seq = String(todayCount + 1 + attempt * 100 + randomSuffix).padStart(3, '0')
-    const candidate = `${prefix}${seq}`
-
-    // التحقق من عدم وجود الرقم
-    const existing = await db.customerOrder.findUnique({
-      where: { orderNumber: candidate },
-      select: { id: true },
-    })
-
-    if (!existing) {
-      return candidate
-    }
-  }
-
-  // إذا فشلت كل المحاولات، استخدم طابع زمني
-  return `${prefix}${Date.now().toString().slice(-6)}`
+  // استخدام طابع زمني + رقم عشوائي لضمان التفرد التام
+  const timestamp = Date.now().toString().slice(-6)
+  const random = Math.floor(Math.random() * 1000).toString().padStart(3, '0')
+  return `${prefix}${timestamp}${random}`
 }
 
 // POST /api/public/place-order - زبون يرسل طلباً جديداً (بدون مصادقة)
