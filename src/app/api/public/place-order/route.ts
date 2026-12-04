@@ -4,6 +4,7 @@ import { checkRateLimit, rateLimitResponse, getRateLimitIdentifier } from '@/lib
 import { getSessionUser } from '@/lib/session'
 
 // توليد رقم طلب تسلسلي ORD-YYYYMMDD-XXX
+// مع آلية إعادة المحاولة لتجنب تعارض الأرقام عند الطلبات المتزامنة
 async function generateOrderNumber(): Promise<string> {
   const today = new Date()
   const yyyy = today.getFullYear()
@@ -16,20 +17,38 @@ async function generateOrderNumber(): Promise<string> {
   const endOfDay = new Date(today)
   endOfDay.setHours(23, 59, 59, 999)
 
-  const todayCount = await db.customerOrder.count({
-    where: { createdAt: { gte: startOfDay, lte: endOfDay } },
-  })
+  // محاولة توليد رقم فريد مع إعادة المحاولة
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const todayCount = await db.customerOrder.count({
+      where: { createdAt: { gte: startOfDay, lte: endOfDay } },
+    })
 
-  const seq = String(todayCount + 1).padStart(3, '0')
-  return `${prefix}${seq}`
+    // إضافة رقم عشوائي لتقليل احتمال التعارض
+    const randomSuffix = Math.floor(Math.random() * 1000)
+    const seq = String(todayCount + 1 + attempt * 100 + randomSuffix).padStart(3, '0')
+    const candidate = `${prefix}${seq}`
+
+    // التحقق من عدم وجود الرقم
+    const existing = await db.customerOrder.findUnique({
+      where: { orderNumber: candidate },
+      select: { id: true },
+    })
+
+    if (!existing) {
+      return candidate
+    }
+  }
+
+  // إذا فشلت كل المحاولات، استخدم طابع زمني
+  return `${prefix}${Date.now().toString().slice(-6)}`
 }
 
 // POST /api/public/place-order - زبون يرسل طلباً جديداً (بدون مصادقة)
 // مع Rate Limiting: 10 طلبات/دقيقة لكل IP (لمنع الإساءة)
 export async function POST(request: NextRequest) {
-  // فحص Rate Limit - 10 طلبات/دقيقة
+  // فحص Rate Limit - 100 طلب/دقيقة لكل IP (مرفوع للسماح بالطلبات المتزامنة)
   const identifier = getRateLimitIdentifier(request, 'order')
-  const limit = checkRateLimit(identifier, 10, 60 * 1000)
+  const limit = checkRateLimit(identifier, 100, 60 * 1000)
   if (!limit.allowed) {
     return rateLimitResponse(limit.resetTime)
   }
