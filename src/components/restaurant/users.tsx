@@ -105,7 +105,7 @@ export default function UsersManagement({ currentUser }: { currentUser: AppUser 
           </p>
         </div>
         <div className="flex gap-2">
-          {user.role === 'admin' && (
+          {currentUser.role === 'admin' && (
             <Button variant="outline" onClick={() => setBulkDialog(true)}>
               <Users className="ml-2 h-4 w-4" /> إنشاء كاشيرات متعددة
             </Button>

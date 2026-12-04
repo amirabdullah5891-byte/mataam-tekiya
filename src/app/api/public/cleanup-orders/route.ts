@@ -1,0 +1,74 @@
+import { NextResponse } from 'next/server'
+import { db } from '@/lib/db'
+
+// GET /api/public/cleanup-orders - حذف الطلبات غير المؤكدة بعد 10 دقائق
+// يمكن استدعاؤه من cron job أو من الواجهة بشكل دوري
+export async function GET() {
+  try {
+    // الطلبات التي مضى عليها أكثر من 10 دقائق ولم تُؤكد (status = pending)
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000)
+
+    const expiredOrders = await db.customerOrder.findMany({
+      where: {
+        status: 'pending',
+        createdAt: { lt: tenMinutesAgo },
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        customerPhone: true,
+        createdAt: true,
+      },
+    })
+
+    // حذف الطلبات منتهية الصلاحية
+    if (expiredOrders.length > 0) {
+      for (const order of expiredOrders) {
+        const fullOrder = await db.customerOrder.findUnique({
+          where: { id: order.id },
+          include: { items: true, customer: true },
+        })
+
+        if (fullOrder && fullOrder.paymentMethod === 'wallet' && fullOrder.customerId) {
+          const customer = fullOrder.customer
+          if (customer) {
+            const balanceBefore = customer.balance
+            const balanceAfter = balanceBefore + fullOrder.total
+
+            await db.$transaction(async (tx) => {
+              await tx.customer.update({
+                where: { id: customer.id },
+                data: { balance: balanceAfter },
+              })
+
+              await tx.walletTransaction.create({
+                data: {
+                  customerId: customer.id,
+                  type: 'refund',
+                  amount: fullOrder.total,
+                  balanceBefore,
+                  balanceAfter,
+                  description: `استرجاع طلب ملغى تلقائياً ${fullOrder.orderNumber}`,
+                  reference: fullOrder.orderNumber,
+                },
+              })
+            })
+          }
+        }
+
+        await db.customerOrder.delete({
+          where: { id: order.id },
+        })
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      deletedCount: expiredOrders.length,
+      deletedOrders: expiredOrders.map(o => o.orderNumber),
+    })
+  } catch (error) {
+    console.error('Cleanup error:', error)
+    return NextResponse.json({ error: 'فشل في التنظيف' }, { status: 500 })
+  }
+}

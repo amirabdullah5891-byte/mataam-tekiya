@@ -877,6 +877,20 @@ export default function CashierPOS({ user }: { user: AppUser }) {
         <TabsContent value="pending" className="space-y-3">
           <FilterBar filter={filter} setFilter={setFilter} count={pendingOrders.length} />
 
+          {pendingOrders.length > 0 && (
+            <div className="bg-amber-50 border-2 border-amber-300 p-3 rounded-lg flex items-center gap-3 animate-pulse">
+              <AlertCircle className="h-6 w-6 text-amber-600 flex-shrink-0" />
+              <div>
+                <p className="font-bold text-amber-700">
+                  ⚠️ الرجاء محاسبة الطلبات ({pendingOrders.length})
+                </p>
+                <p className="text-xs text-amber-600">
+                  الطلبات غير المؤكدة تُحذف تلقائياً بعد 10 دقائق
+                </p>
+              </div>
+            </div>
+          )}
+
           {pendingOrders.length === 0 ? (
             <EmptyState
               icon={<Clock className="h-12 w-12" />}

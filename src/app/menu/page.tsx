@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import {
   ShoppingCart, Search, Plus, Minus, X, Loader2, Utensils,
   MapPin, Phone, CheckCircle2, Wallet, ArrowLeft, Star, Bell,
-  MessageSquare, AlertCircle, RefreshCw,
+  MessageSquare, AlertCircle, RefreshCw, Clock,
   // أيقونات الميزات الجديدة
   Play, Pause, Volume2, VolumeX, Video, Image as ImageIcon,
   Flame, Leaf, Wheat, Sparkles, ChefHat, TrendingUp, Tag, Crown,
@@ -535,6 +535,9 @@ export default function MenuPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [lastOrder, setLastOrder] = useState<any>(null)
+  const [orderTimer, setOrderTimer] = useState<number | null>(null)
+  const [orderTimerFormatted, setOrderTimerFormatted] = useState<string>('')
+  const [orderExpired, setOrderExpired] = useState(false)
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [tableNumber, setTableNumber] = useState('')
@@ -640,6 +643,44 @@ export default function MenuPage() {
         if (json.cashiers) setAvailableCashiers(json.cashiers)
       })
       .catch(() => {})
+  }, [])
+
+  // مؤقت الطلب: عد تنازلي + تنظيف تلقائي + استدعاء cleanup API
+  useEffect(() => {
+    if (orderTimer === null || orderTimer <= 0) return
+
+    // تحديث النص المنسق
+    const mins = Math.floor(orderTimer / 60)
+    const secs = orderTimer % 60
+    setOrderTimerFormatted(`${mins}:${String(secs).padStart(2, '0')}`)
+
+    // العد التنازلي
+    const interval = setInterval(() => {
+      setOrderTimer(prev => {
+        if (prev === null || prev <= 1) {
+          // انتهى الوقت - استدعاء cleanup
+          setOrderExpired(true)
+          // استدعاء API التنظيف
+          fetch('/api/public/cleanup-orders').catch(() => {})
+          return 0
+        }
+        const newVal = prev - 1
+        const m = Math.floor(newVal / 60)
+        const s = newVal % 60
+        setOrderTimerFormatted(`${m}:${String(s).padStart(2, '0')}`)
+        return newVal
+      })
+    }, 1000)
+
+    return () => clearInterval(interval)
+  }, [orderTimer])
+
+  // تنظيف دوري للطلبات منتهية الصلاحية (كل دقيقة)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetch('/api/public/cleanup-orders').catch(() => {})
+    }, 60000) // كل دقيقة
+    return () => clearInterval(interval)
   }, [])
 
   // جلب التوصيات عند تحميل الصفحة
@@ -1045,6 +1086,9 @@ export default function MenuPage() {
         throw new Error(json.error || 'فشل في إرسال الطلب')
       }
       setLastOrder(json.order)
+      setOrderExpired(false)
+      // بدء المؤقت: 10 دقائق = 600 ثانية
+      setOrderTimer(600)
       setCart([])
       setCheckoutOpen(false)
       setCustomerName(''); setTableNumber(''); setNotes('')
@@ -1788,12 +1832,52 @@ export default function MenuPage() {
                 {lang === 'ar' ? 'سيتم تأكيد طلبك قريباً. الدفع نقداً عند الاستلام.' : 'Your order will be confirmed soon. Cash on delivery.'}
               </p>
             )}
+
+            {/* مؤقت سحب الطلب + رسالة للكاشير */}
+            {!orderExpired && orderTimer !== null && orderTimer > 0 ? (
+              <div className="bg-amber-50 border-2 border-amber-300 p-4 rounded-lg mb-4">
+                <div className="flex items-center justify-center gap-2 mb-2">
+                  <Clock className="h-5 w-5 text-amber-600" />
+                  <span className="font-bold text-amber-700">
+                    {lang === 'ar' ? 'سيتم سحب الطلب خلال' : 'Order will be withdrawn in'}
+                  </span>
+                </div>
+                <div className="text-3xl font-mono font-bold text-amber-600 mb-2">
+                  {orderTimerFormatted}
+                </div>
+                <p className="text-xs text-amber-700">
+                  {lang === 'ar'
+                    ? '⚠️ الرجاء من الكاشير محاسبة الطلب قبل انتهاء الوقت'
+                    : '⚠️ Cashier must process payment before time expires'}
+                </p>
+              </div>
+            ) : orderExpired ? (
+              <div className="bg-red-50 border-2 border-red-300 p-4 rounded-lg mb-4">
+                <div className="flex items-center justify-center gap-2 mb-2">
+                  <AlertCircle className="h-5 w-5 text-red-600" />
+                  <span className="font-bold text-red-700">
+                    {lang === 'ar' ? 'تم سحب الطلب' : 'Order withdrawn'}
+                  </span>
+                </div>
+                <p className="text-sm text-red-600">
+                  {lang === 'ar'
+                    ? 'لم يتم تأكيد الطلب في الوقت المحدد وتم سحبه تلقائياً'
+                    : 'Order was not confirmed in time and has been withdrawn'}
+                </p>
+              </div>
+            ) : null}
+
             <p className="text-xs text-muted-foreground mb-4 flex items-center justify-center gap-1">
               <Bell className="h-3 w-3" />
               {lang === 'ar' ? 'ستتلقى إشعارات بحالة طلبك على رقم هاتفك' : 'You will receive order status notifications'}
             </p>
             <Button
-              onClick={() => { setLastOrder(null); fetchMenu() }}
+              onClick={() => {
+                setLastOrder(null)
+                setOrderTimer(null)
+                setOrderExpired(false)
+                fetchMenu()
+              }}
               variant="outline"
               className="w-full"
             >
