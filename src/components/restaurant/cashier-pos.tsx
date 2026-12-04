@@ -179,10 +179,12 @@ export default function CashierPOS({ user }: { user: AppUser }) {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(true)
+  const soundRef = useRef(true) // مرجع للوصول للقيمة في useCallback بدون تبعيات
   const [viewOrder, setViewOrder] = useState<CustomerOrder | null>(null)
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null)
   const [generatingInvoiceFor, setGeneratingInvoiceFor] = useState<string | null>(null)
   const [lastOrderIds, setLastOrderIds] = useState<Set<string>>(new Set())
+  const lastOrderIdsRef = useRef<Set<string>>(new Set()) // مرجع للوصول للقيمة في useCallback بدون تبعيات
   const [newOrdersBadge, setNewOrdersBadge] = useState(0)
   const [menuItems, setMenuItems] = useState<MenuItem[]>([])
   const [menuLoading, setMenuLoading] = useState(true)
@@ -225,11 +227,12 @@ export default function CashierPOS({ user }: { user: AppUser }) {
       const newOrders: CustomerOrder[] = json.orders || []
 
       // كشف الطلبات الجديدة من الزبائن (status=pending و orderSource='customer')
-      if (soundEnabled && lastOrderIds.size > 0) {
+      // استخدام refs بدلاً من state لتجنب إعادة التحميل
+      if (soundRef.current && lastOrderIdsRef.current.size > 0) {
         const newFromCustomers = newOrders.filter(o =>
           o.status === 'pending' &&
           (o.orderSource === 'customer' || !o.orderSource) &&
-          !lastOrderIds.has(o.id)
+          !lastOrderIdsRef.current.has(o.id)
         )
         if (newFromCustomers.length > 0) {
           playRingtone(3, 400)
@@ -238,23 +241,24 @@ export default function CashierPOS({ user }: { user: AppUser }) {
         }
       }
 
-      setLastOrderIds(new Set(newOrders.map(o => o.id)))
+      lastOrderIdsRef.current = new Set(newOrders.map(o => o.id))
       setOrders(newOrders)
     } catch {
-      toast.error('تعذر جلب الطلبات')
+      // تجاهل أخطاء التحديث التلقائي
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [soundEnabled, lastOrderIds])
+  }, []) // لا توجد تبعيات - لن تتغير
 
+  // تحميل أولي + تحديث تلقائي
   useEffect(() => {
     fetchMenu()
     fetchOrders()
-    // تحديث تلقائي كل 10 ثوانٍ
+    // تحديث تلقائي كل 10 ثوانٍ (بدون إعادة تحميل المنيو)
     const interval = setInterval(fetchOrders, 10000)
     return () => clearInterval(interval)
-  }, [fetchMenu, fetchOrders])
+  }, []) // فارغة - تعمل مرة واحدة فقط
 
   // تفعيل الصوت عند أول تفاعل (سياسة المتصفحات)
   useEffect(() => {
@@ -276,6 +280,7 @@ export default function CashierPOS({ user }: { user: AppUser }) {
   const toggleSound = () => {
     const newEnabled = !soundEnabled
     setSoundEnabled(newEnabled)
+    soundRef.current = newEnabled // تحديث المرجع
     if (newEnabled) {
       enableSound()
       playSound('success')
