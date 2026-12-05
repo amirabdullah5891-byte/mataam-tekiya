@@ -56,6 +56,25 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="مطعم التكية" />
         <meta name="application-name" content="مطعم التكية" />
+        {/* Service Worker للتطبيق */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                  navigator.serviceWorker.register('/sw.js').then(
+                    function(registration) {
+                      console.log('[PWA] Service Worker مسجل:', registration.scope);
+                    },
+                    function(err) {
+                      console.log('[PWA] فشل تسجيل Service Worker:', err);
+                    }
+                  );
+                });
+              }
+            `,
+          }}
+        />
       </head>
       <body
         className={`${cairo.variable} font-sans antialiased bg-background text-foreground`}

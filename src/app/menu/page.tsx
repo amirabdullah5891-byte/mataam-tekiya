@@ -37,6 +37,7 @@ import { formatCurrency } from '@/lib/format'
 import { RESTAURANT_INFO } from '@/lib/restaurant'
 import { getDishImage, getCategoryIcon, getCategoryColor } from '@/lib/dish-images'
 import { playSound } from '@/lib/sounds'
+import { InstallPrompt } from '@/components/restaurant/install-prompt'
 
 // ============================================================
 //                    الأنواع (Types)
@@ -3437,6 +3438,9 @@ function LoyaltyCard({ info, lang }: { info: LoyaltyInfo; lang: Language }) {
           </div>
         </div>
       )}
+
+      {/* زر تثبيت التطبيق (PWA) */}
+      <InstallPrompt />
     </div>
   )
 }

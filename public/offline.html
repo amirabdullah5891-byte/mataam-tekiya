@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مطعم التكية - غير متصل</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Cairo', sans-serif;
+    background: linear-gradient(135deg, #5D1A0D 0%, #8B0000 50%, #3E2723 100%);
+    color: #FFF8DC;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+  }
+  .container {
+    max-width: 400px;
+  }
+  .icon {
+    width: 100px;
+    height: 100px;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #FFD700 0%, #B8860B 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 30px rgba(255,215,0,0.5);
+  }
+  .icon svg { width: 60px; height: 60px; fill: #5D1A0D; }
+  h1 {
+    font-size: 28px;
+    font-weight: 900;
+    color: #FFD700;
+    margin-bottom: 12px;
+  }
+  p {
+    font-size: 16px;
+    color: #FFF8DC;
+    line-height: 1.6;
+    margin-bottom: 20px;
+  }
+  .retry-btn {
+    background: #FFD700;
+    color: #5D1A0D;
+    border: none;
+    padding: 12px 32px;
+    border-radius: 25px;
+    font-family: 'Cairo', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+  .retry-btn:active { transform: scale(0.95); }
+  .features {
+    margin-top: 30px;
+    padding: 20px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 12px;
+    border: 1px solid rgba(255,215,0,0.3);
+  }
+  .features h2 { font-size: 16px; color: #FFD700; margin-bottom: 10px; }
+  .features ul { list-style: none; text-align: right; }
+  .features li { font-size: 14px; margin: 6px 0; }
+  .features li::before { content: '✅ '; }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+    </div>
+    <h1>مطعم التكية</h1>
+    <p>عذراً، أنت غير متصل بالإنترنت حالياً<br>
+       بعض الميزات متاحة دون اتصال</p>
+    <button class="retry-btn" onclick="window.location.reload()">
+      🔄 إعادة المحاولة
+    </button>
+    <div class="features">
+      <h2>المتاح دون اتصال:</h2>
+      <ul>
+        <li>تصفح المنيو المحفوظ</li>
+        <li>عرض معلومات المطعم</li>
+        <li>الطلب يُحفظ ويُرسل عند عودة الإنترنت</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>

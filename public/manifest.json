@@ -1,29 +1,43 @@
 {
-  "name": "مطعم التكية - نظام الحسابات",
+  "name": "مطعم التكية - أبو أمنة الشعبي",
   "short_name": "مطعم التكية",
-  "description": "نظام حسابات متكامل لإدارة مبيعات ومشتريات ومخزون مطعم التكية - أبو أمنة الشعبي",
+  "description": "تطبيق مطعم التكية - اطلب أكلاتك المفضلة، تتبع طلبك، وأدر محفظتك ونقاط ولائك",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "/mobile-app",
+  "start_url": "/mobile-app?utm_source=pwa",
   "scope": "/",
-  "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone", "minimal-ui"],
-  "orientation": "any",
-  "background_color": "#fff7ed",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#5D1A0D",
   "theme_color": "#d97706",
-  "categories": ["business", "productivity", "food"],
+  "categories": ["food", "business", "shopping"],
+  "id": "/?source=pwa",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "screenshots": [
@@ -31,48 +45,49 @@
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "form_factor": "wide",
-      "label": "لوحة تحكم مطعم التكية"
+      "form_factor": "narrow",
+      "label": "تطبيق زبون مطعم التكية"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "form_factor": "narrow",
-      "label": "تطبيق زبون مطعم التكية"
+      "form_factor": "wide",
+      "label": "لوحة تحكم مطعم التكية"
     }
   ],
-  "prefer_related_applications": false,
   "shortcuts": [
     {
-      "name": "تطبيق الزبون",
-      "url": "/mobile-app",
-      "description": "محفظتي ونقاطي وسجل الطلبات"
+      "name": "📋 المنيو",
+      "short_name": "المنيو",
+      "url": "/menu?utm_source=shortcut",
+      "description": "تصفح قائمة الطعام واطلب"
     },
     {
-      "name": "كشك الطلب الذاتي",
-      "url": "/kiosk",
-      "description": "اطلب بنفسك من شاشة اللمس"
+      "name": "📦 تتبع طلبي",
+      "short_name": "تتبع",
+      "url": "/menu?utm_source=shortcut#tracking",
+      "description": "تتبع حالة طلباتك"
     },
     {
-      "name": "طلبات الزبائن",
-      "url": "/?tab=customerOrders",
-      "description": "عرض الطلبات الجديدة من الزبائن"
+      "name": "👛 محفظتي",
+      "short_name": "محفظة",
+      "url": "/mobile-app?utm_source=shortcut#wallet",
+      "description": "رصيد المحفظة ونقاط الولاء"
     },
     {
-      "name": "فاتورة جديدة",
-      "url": "/?tab=invoices",
-      "description": "إنشاء فاتورة جديدة"
-    },
-    {
-      "name": "المنيو العام",
-      "url": "/menu",
-      "description": "عرض قائمة الطعام للزبائن"
-    },
-    {
-      "name": "طباعة QR Code",
-      "url": "/qrcode",
-      "description": "طباعة بطاقة QR للطاولات"
+      "name": "🖥️ كشك الطلب",
+      "short_name": "كشك",
+      "url": "/kiosk?utm_source=shortcut",
+      "description": "اطلب من الشاشة في المطعم"
     }
-  ]
+  ],
+  "file_handlers": [],
+  "protocol_handlers": [],
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
+  "edge_side_panel": {
+    "preferred_width": 400
+  }
 }
