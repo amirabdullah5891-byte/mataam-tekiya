@@ -48,6 +48,7 @@ import CostTracking from './cost-tracking'
 import AiForecast from './ai-forecast'
 import FinancialStatements from './financial-statements'
 import Marketing from './marketing'
+import WalletManagement from './wallet-management'
 
 export type AppUser = {
   id: string
@@ -90,6 +91,7 @@ type Tab =
   | 'aiForecast'
   | 'financialStatements'
   | 'marketing'
+  | 'walletManagement'
 
 const NAV_SECTIONS: {
   title: string
@@ -126,6 +128,7 @@ const NAV_SECTIONS: {
     title: 'الحسابات المالية',
     items: [
       { id: 'expenses', label: 'المصروفات', icon: <Wallet className="h-5 w-5" /> },
+      { id: 'walletManagement', label: 'إدارة المحفظة', icon: <Wallet className="h-5 w-5" /> },
       { id: 'vouchers', label: 'السندات المالية', icon: <FileText className="h-5 w-5" /> },
       { id: 'purchaseOrders', label: 'أوامر الشراء', icon: <ClipboardList className="h-5 w-5" /> },
       { id: 'inventoryOrders', label: 'أوامر المخزون', icon: <PackageCheck className="h-5 w-5" /> },
@@ -436,6 +439,7 @@ export default function AppClient({ user }: { user: AppUser }) {
             {tab === 'loyalty' && <Loyalty user={user} />}
             {tab === 'inventory' && <Inventory user={user} />}
             {tab === 'expenses' && <Expenses user={user} />}
+            {tab === 'walletManagement' && (user.role === 'admin' || user.role === 'manager') && <WalletManagement user={user} />}
             {tab === 'suppliers' && <Suppliers user={user} />}
             {tab === 'reviews' && <ReviewsManagement user={user} />}
             {tab === 'recipes' && <Recipes user={user} />}

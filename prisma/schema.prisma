@@ -64,6 +64,7 @@ model User {
   settingUpdates     SystemSetting[]
   marketingCampaigns MarketingCampaign[]
   marketingTemplates MarketingTemplate[]
+  reviewedTopups     WalletTopupRequest[]
 }
 
 // جلسات تسجيل الدخول - بديل موثوق عن NextAuth JWT
@@ -361,6 +362,7 @@ model Customer {
   notes     String?
   orders    CustomerOrder[]
   walletTransactions WalletTransaction[]
+  topupRequests WalletTopupRequest[]
   loyaltyHistory LoyaltyPoint[]
   couponRedemptions CouponRedemption[]
   invoices  Invoice[]
@@ -389,6 +391,36 @@ model WalletTransaction {
   @@index([customerId])
   @@index([createdAt])
   @@index([type])
+}
+
+// ============ طلبات شحن المحفظة ============
+// طلب شحن من الزبون (تحويل بنكي أو نقدي) ينتظر موافقة المحاسب
+model WalletTopupRequest {
+  id              String   @id @default(cuid())
+  requestNumber   String   @unique // رقم الطلب (TR-YYYYMMDD-XXX)
+  customerId      String
+  customer        Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  // طريقة الشحن
+  method          String   // bank_transfer (تحويل بنكي), cash (نقدي)
+  amount          Float    // المبلغ المطلوب شحنه
+  // بيانات التحويل البنكي
+  bankReceiptUrl  String?  // صورة إشعار التحويل
+  bankTxnLast4    String?  // آخر 4 أرقام من رقم عملية التحويل
+  bankAccount     String?  // الحساب المحول إليه (بنك الخرطوم)
+  // الحالة
+  status          String   @default("pending") // pending, approved, rejected
+  reviewedById    String?  // المحاسب الذي راجع الطلب
+  reviewedBy      User?    @relation(fields: [reviewedById], references: [id])
+  reviewedAt      DateTime?
+  rejectionReason String?  // سبب الرفض (إن وجد)
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([status])
+  @@index([method])
+  @@index([createdAt])
 }
 
 // طلبات الزبائن - الطلبات المرسلة عبر واجهة المنيو أو الكاشير

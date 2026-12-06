@@ -28,6 +28,7 @@ export type PermissionKey =
   | 'journal'          // القيود المحاسبية
   | 'settings'         // الإعدادات (admin only)
   | 'sms'              // سجل SMS
+  | 'walletManagement' // إدارة المحفظة (محاسب/مدير)
 
 // كل الصلاحيات المتاحة
 export const ALL_PERMISSIONS: { key: PermissionKey; label: string; description: string }[] = [
@@ -55,6 +56,7 @@ export const ALL_PERMISSIONS: { key: PermissionKey; label: string; description: 
   { key: 'assets', label: 'الأصول الثابتة', description: 'إدارة الأصول الثابتة والإهلاك السنوي' },
   { key: 'accounts', label: 'الحسابات المالية', description: 'إدارة دليل الحسابات والشجرة المحاسبية' },
   { key: 'journal', label: 'القيود المحاسبية', description: 'إنشاء وإدارة القيود المحاسبية المزدوجة' },
+  { key: 'walletManagement', label: 'إدارة المحفظة', description: 'مراجعة طلبات شحن المحفظة وإدارة المحافظ' },
   { key: 'settings', label: 'الإعدادات', description: 'إدارة إعدادات النظام (المدير فقط)' },
   { key: 'sms', label: 'سجل SMS', description: 'إرسال وعرض سجل رسائل SMS' },
 ]
@@ -94,6 +96,7 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         journal: true,
         settings: false,
         sms: true,
+        walletManagement: true,
       }
     case 'cashier':
       // الكاشير: العمليات اليومية الأساسية فقط
@@ -124,6 +127,7 @@ export function getDefaultPermissions(role: string): Record<PermissionKey, boole
         journal: false,
         settings: false,
         sms: false,
+        walletManagement: false,
       }
     case 'kitchen':
       // غرفة المناولة: لا صلاحيات إدارية - يرى فقط شاشة الطلبات

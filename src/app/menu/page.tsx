@@ -561,6 +561,16 @@ export default function MenuPage() {
   const [walletSetupOldPin, setWalletSetupOldPin] = useState('')
   const [walletSetupLoading, setWalletSetupLoading] = useState(false)
 
+  // --- طلب شحن المحفظة ---
+  const [topupRequestOpen, setTopupRequestOpen] = useState(false)
+  const [topupMethod, setTopupMethod] = useState<'bank_transfer' | 'cash'>('bank_transfer')
+  const [topupAmount, setTopupAmount] = useState('')
+  const [topupBankTxnLast4, setTopupBankTxnLast4] = useState('')
+  const [topupReceiptFile, setTopupReceiptFile] = useState<File | null>(null)
+  const [topupReceiptUrl, setTopupReceiptUrl] = useState<string | null>(null)
+  const [topupUploading, setTopupUploading] = useState(false)
+  const [topupSubmitting, setTopupSubmitting] = useState(false)
+
   // --- التقييمات ---
   const [reviewsOpen, setReviewsOpen] = useState<MenuItem | null>(null)
   const [reviewList, setReviewList] = useState<Review[]>([])
@@ -1106,6 +1116,96 @@ export default function MenuPage() {
       toast.error('خطأ في الاتصال')
     } finally {
       setWalletSetupLoading(false)
+    }
+  }
+
+  // ============================================================
+  //                طلب شحن المحفظة
+  // ============================================================
+  const uploadReceipt = async (file: File): Promise<string | null> => {
+    setTopupUploading(true)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const res = await fetch('/api/wallet/upload-receipt', {
+        method: 'POST',
+        body: formData,
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        toast.error(json.error || 'فشل في رفع الصورة')
+        return null
+      }
+      return json.url
+    } catch {
+      toast.error('خطأ في رفع الصورة')
+      return null
+    } finally {
+      setTopupUploading(false)
+    }
+  }
+
+  const handleReceiptFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('حجم الصورة يتجاوز 10 ميجابايت')
+      return
+    }
+    setTopupReceiptFile(file)
+    const url = await uploadReceipt(file)
+    setTopupReceiptUrl(url)
+  }
+
+  const submitTopupRequest = async () => {
+    if (!customerPhone.trim()) {
+      toast.error(lang === 'ar' ? 'أدخل رقم الهاتف أولاً' : 'Enter phone first')
+      return
+    }
+    const amount = Number(topupAmount)
+    if (!amount || amount <= 0) {
+      toast.error(lang === 'ar' ? 'أدخل مبلغاً صحيحاً' : 'Enter valid amount')
+      return
+    }
+    if (topupMethod === 'bank_transfer') {
+      if (!topupBankTxnLast4 || !/^\d{4}$/.test(topupBankTxnLast4)) {
+        toast.error(lang === 'ar' ? 'أدخل آخر 4 أرقام من رقم العملية' : 'Enter last 4 digits')
+        return
+      }
+    }
+    setTopupSubmitting(true)
+    try {
+      const res = await fetch('/api/public/wallet-topup-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: customerPhone.trim(),
+          method: topupMethod,
+          amount,
+          bankTxnLast4: topupMethod === 'bank_transfer' ? topupBankTxnLast4 : undefined,
+          bankReceiptUrl: topupMethod === 'bank_transfer' ? topupReceiptUrl : undefined,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        toast.error(json.error || 'فشل في إرسال الطلب')
+        return
+      }
+      toast.success(
+        lang === 'ar'
+          ? 'تم إرسال طلب الشحن. سيتم شحن محفظتك بعد مراجعة المحاسب'
+          : 'Topup request sent. Your wallet will be credited after review.'
+      )
+      // إغلاق وإعادة ضبط
+      setTopupRequestOpen(false)
+      setTopupAmount('')
+      setTopupBankTxnLast4('')
+      setTopupReceiptFile(null)
+      setTopupReceiptUrl(null)
+    } catch {
+      toast.error('خطأ في الاتصال')
+    } finally {
+      setTopupSubmitting(false)
     }
   }
 
@@ -1900,6 +2000,27 @@ export default function MenuPage() {
                         {lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create wallet'}
                       </Button>
                     </div>
+                  )}
+
+                  {/* زر شحن المحفظة */}
+                  {walletInfo && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="w-full border-amber-400 text-amber-700 hover:bg-amber-100"
+                      onClick={() => {
+                        setTopupMethod('bank_transfer')
+                        setTopupAmount('')
+                        setTopupBankTxnLast4('')
+                        setTopupReceiptFile(null)
+                        setTopupReceiptUrl(null)
+                        setTopupRequestOpen(true)
+                      }}
+                    >
+                      <Wallet className="h-4 w-4 ml-1" />
+                      {lang === 'ar' ? 'شحن المحفظة' : 'Top up wallet'}
+                    </Button>
                   )}
 
                   <p className="text-xs text-amber-700">
@@ -3666,6 +3787,178 @@ function LoyaltyCard({ info, lang }: { info: LoyaltyInfo; lang: Language }) {
                   ? (lang === 'ar' ? 'إنشاء المحفظة' : 'Create Wallet')
                   : (lang === 'ar' ? 'تغيير كلمة المرور' : 'Change PIN'))
               }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ============ Dialog طلب شحن المحفظة ============ */}
+      <Dialog open={topupRequestOpen} onOpenChange={setTopupRequestOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="h-5 w-5 text-amber-600" />
+              {lang === 'ar' ? 'شحن المحفظة' : 'Top up wallet'}
+            </DialogTitle>
+            <DialogDescription>
+              {lang === 'ar'
+                ? `رقم الهاتف: ${customerPhone} - الرصيد الحالي: ${formatCurrency(walletInfo?.balance || 0)}`
+                : `Phone: ${customerPhone} - Balance: ${formatCurrency(walletInfo?.balance || 0)}`}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            {/* اختيار طريقة الشحن */}
+            <div>
+              <Label className="text-sm font-semibold">
+                {lang === 'ar' ? 'طريقة الشحن' : 'Top up method'}
+              </Label>
+              <div className="grid grid-cols-2 gap-2 mt-1">
+                <button
+                  type="button"
+                  onClick={() => setTopupMethod('bank_transfer')}
+                  className={`p-3 rounded-lg border-2 text-center transition-all ${
+                    topupMethod === 'bank_transfer'
+                      ? 'border-amber-500 bg-amber-50'
+                      : 'border-border hover:border-amber-300'
+                  }`}
+                >
+                  <Wallet className="h-5 w-5 mx-auto mb-1" />
+                  <p className="text-xs font-medium">
+                    {lang === 'ar' ? 'تحويل بنكي' : 'Bank transfer'}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTopupMethod('cash')}
+                  className={`p-3 rounded-lg border-2 text-center transition-all ${
+                    topupMethod === 'cash'
+                      ? 'border-amber-500 bg-amber-50'
+                      : 'border-border hover:border-amber-300'
+                  }`}
+                >
+                  <Wallet className="h-5 w-5 mx-auto mb-1" />
+                  <p className="text-xs font-medium">
+                    {lang === 'ar' ? 'نقدي' : 'Cash'}
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* محتوى طريقة التحويل البنكي */}
+            {topupMethod === 'bank_transfer' && (
+              <div className="space-y-3 bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <div className="text-xs text-blue-800 space-y-1">
+                  <p className="font-bold">
+                    {lang === 'ar' ? 'معلومات بنك الخرطوم:' : 'Bank of Khartoum:'}
+                  </p>
+                  <p>{lang === 'ar' ? 'اسم الحساب: مطعم التكية - أبو أمنة الشعبي' : 'Account: Restaurant Al-Takiya'}</p>
+                  <p className="font-mono" dir="ltr">{lang === 'ar' ? 'رقم الحساب: 1234567890123456' : 'Account No: 1234567890123456'}</p>
+                </div>
+              </div>
+            )}
+
+            {/* محتوى طريقة النقدي */}
+            {topupMethod === 'cash' && (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                <p className="text-xs text-amber-800">
+                  {lang === 'ar'
+                    ? 'اذهب للمحاسب المختص لتسليم المبلغ النقدي، ثم أرسل طلب الشحن بانتظار التفعيل.'
+                    : 'Go to the cashier to deliver the cash, then submit this request.'}
+                </p>
+              </div>
+            )}
+
+            {/* المبلغ المطلوب */}
+            <div>
+              <Label className="text-sm font-semibold">
+                {lang === 'ar' ? 'المبلغ المطلوب شحنه (ج.س)' : 'Amount to top up (SDG)'}
+              </Label>
+              <Input
+                type="number"
+                value={topupAmount}
+                onChange={(e) => setTopupAmount(e.target.value)}
+                placeholder="0"
+                dir="ltr"
+                className="text-right mt-1"
+              />
+            </div>
+
+            {/* بيانات التحويل البنكي */}
+            {topupMethod === 'bank_transfer' && (
+              <>
+                <div>
+                  <Label className="text-sm font-semibold">
+                    {lang === 'ar' ? 'آخر 4 أرقام من رقم عملية التحويل' : 'Last 4 digits of transaction'}
+                  </Label>
+                  <Input
+                    type="text"
+                    value={topupBankTxnLast4}
+                    onChange={(e) => setTopupBankTxnLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="****"
+                    dir="ltr"
+                    maxLength={4}
+                    className="text-center text-lg font-mono mt-1"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {lang === 'ar'
+                      ? 'آخر 4 أرقام من رقم عملية التحويل البنكي (مرجع للتحقق)'
+                      : 'Last 4 digits of the bank transaction reference'}
+                  </p>
+                </div>
+
+                <div>
+                  <Label className="text-sm font-semibold">
+                    {lang === 'ar' ? 'رفع صورة الإشعار (اختياري)' : 'Upload receipt (optional)'}
+                  </Label>
+                  <Input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleReceiptFileChange}
+                    className="mt-1"
+                    disabled={topupUploading}
+                  />
+                  {topupUploading && (
+                    <p className="text-xs text-blue-600 mt-1">
+                      {lang === 'ar' ? 'جارٍ رفع الصورة...' : 'Uploading...'}
+                    </p>
+                  )}
+                  {topupReceiptUrl && !topupUploading && (
+                    <div className="mt-2">
+                      <img
+                        src={topupReceiptUrl}
+                        alt="إشعار التحويل"
+                        className="max-h-32 rounded border"
+                      />
+                      <p className="text-xs text-emerald-600 mt-1">
+                        {lang === 'ar' ? 'تم رفع الصورة' : 'Receipt uploaded'}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* رسالة تأكيد */}
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2 text-xs text-emerald-700">
+              {lang === 'ar'
+                ? 'سيتم شحن محفظتك بعد مراجعة المحاسب وإتمام التحويل.'
+                : 'Your wallet will be credited after the accountant reviews the transfer.'}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTopupRequestOpen(false)}>
+              {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              className="bg-amber-600 hover:bg-amber-700"
+              onClick={submitTopupRequest}
+              disabled={topupSubmitting || topupUploading}
+            >
+              {topupSubmitting
+                ? (lang === 'ar' ? 'جارٍ الإرسال...' : 'Sending...')
+                : (lang === 'ar' ? 'إرسال طلب الشحن' : 'Submit request')}
             </Button>
           </DialogFooter>
         </DialogContent>
