@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { checkRateLimit, rateLimitResponse, getRateLimitIdentifier } from '@/lib/rate-limit'
 import { getSessionUser } from '@/lib/session'
+import { verifyPassword } from '@/lib/password'
 
 // توليد رقم طلب تسلسلي ORD-YYYYMMDD-XXX
 // آلية محصنة ضد التعارض: طابع زمني + رقم عشوائي
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest) {
       waiterName, // اسم الويتر/الكاشير
       address, // عنوان التوصيل للسفري
       cashierCode, // كود الكاشير المسؤول عن الطلب (يدخله الزبون)
+      walletPin, // كلمة مرور المحفظة (للدفع بالمحفظة)
       orderSource: requestedSource, // 'cashier' إذا أُنشئ الطلب من POS الكاشير
     } = body
 
@@ -167,25 +169,67 @@ export async function POST(request: NextRequest) {
         select: { id: true, balance: true },
       })
 
-      // إذا اختار الدفع من المحفظة، تحقق من الرصيد (تحقق مبدئي)
+      // إذا اختار الدفع من المحفظة، تحقق من الرصيد + PIN
       if (paymentMethod === 'wallet') {
         if (!customer) {
           return NextResponse.json(
-            { error: 'لا توجد محفظة مرتبطة بهذا الرقم. يرجى شحن المحفظة أولاً' },
+            { error: 'لا توجد محفظة مرتبطة بهذا الرقم. يرجى إنشاء محفظة أولاً' },
             { status: 400 }
           )
         }
-        // التحقق المبدئي (سيتكرر داخل المعاملة مع قفل الصف)
-        if (customer.balance < total) {
+
+        // التحقق من PIN
+        if (!walletPin) {
+          return NextResponse.json(
+            { error: 'كلمة مرور المحفظة مطلوبة', requiresPin: true },
+            { status: 400 }
+          )
+        }
+
+        // جلب PIN المشفر
+        const customerWithPin = await db.customer.findUnique({
+          where: { phone: customerPhone.trim() },
+          select: { walletPin: true, balance: true, isActive: true },
+        })
+
+        if (!customerWithPin?.isActive) {
+          return NextResponse.json(
+            { error: 'المحفظة معطلة. تواصل مع الإدارة' },
+            { status: 403 }
+          )
+        }
+
+        // إذا لا يوجد PIN، اطلب تعيينه
+        if (!customerWithPin.walletPin) {
+          return NextResponse.json(
+            { error: 'يجب تعيين كلمة مرور للمحفظة أولاً', requiresPinSetup: true },
+            { status: 400 }
+          )
+        }
+
+        // التحقق من صحة PIN
+        const pinValid = verifyPassword(walletPin, customerWithPin.walletPin)
+        if (!pinValid) {
+          return NextResponse.json(
+            { error: 'كلمة مرور المحفظة غير صحيحة' },
+            { status: 403 }
+          )
+        }
+
+        // التحقق المبدئي من الرصيد
+        if (customerWithPin.balance < total) {
           return NextResponse.json(
             {
-              error: `رصيد المحفظة غير كافٍ. الرصيد: ${customer.balance} ج.س، المطلوب: ${total} ج.س`,
-              balance: customer.balance,
+              error: `رصيد المحفظة غير كافٍ. الرصيد: ${customerWithPin.balance} ج.س، المطلوب: ${total} ج.س`,
+              balance: customerWithPin.balance,
               total,
             },
             { status: 400 }
           )
         }
+
+        // تحديث الرصيد المحلي للتحقق النهائي داخل المعاملة
+        customer.balance = customerWithPin.balance
       }
     }
 

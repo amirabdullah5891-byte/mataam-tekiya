@@ -352,11 +352,12 @@ model Customer {
   phone     String             @unique // رقم الهاتف هو المعرف الرئيسي
   name      String?
   balance   Float              @default(0) // رصيد المحفظة بالجنيه
+  walletPin String?            // كلمة مرور المحفظة (مشفرة بـ scrypt)
+  isActive  Boolean            @default(true)
   loyaltyPoints Int            @default(0) // نقاط الولاء الحالية
   totalSpent Float             @default(0) // إجمالي الإنفاق (لحساب فئات الزبائن)
   totalOrders Int              @default(0) // عدد الطلبات
   customerTier String          @default("regular") // regular, silver, gold, platinum
-  isActive  Boolean            @default(true)
   notes     String?
   orders    CustomerOrder[]
   walletTransactions WalletTransaction[]
