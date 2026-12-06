@@ -1851,23 +1851,51 @@ export default function MenuPage() {
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-3">
                   {/* حالة المحفظة */}
                   {walletInfo ? (
-                    <div className="flex items-center justify-between bg-white rounded-lg p-2 border border-amber-300">
-                      <div>
-                        <p className="text-xs text-muted-foreground">{lang === 'ar' ? 'رصيد المحفظة' : 'Balance'}</p>
-                        <p className="text-lg font-bold text-amber-700">{formatCurrency(walletInfo.balance)}</p>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between bg-white rounded-lg p-2 border border-amber-300">
+                        <div>
+                          <p className="text-xs text-muted-foreground">{lang === 'ar' ? 'رصيد المحفظة' : 'Balance'}</p>
+                          <p className="text-lg font-bold text-amber-700">{formatCurrency(walletInfo.balance)}</p>
+                        </div>
+                        <Badge className="bg-green-500 text-white">✓ {lang === 'ar' ? 'محفظة نشطة' : 'Active'}</Badge>
                       </div>
-                      <Badge className="bg-green-500 text-white">✓ {lang === 'ar' ? 'محفظة نشطة' : 'Active'}</Badge>
+                      {/* حقل PIN */}
+                      <div className="space-y-1">
+                        <Label htmlFor="walletPin" className="text-xs flex items-center gap-1">
+                          <Lock className="h-3 w-3" />
+                          {t(lang, 'walletPin')}
+                        </Label>
+                        <Input
+                          id="walletPin"
+                          type="password"
+                          value={walletPin}
+                          onChange={(e) => setWalletPin(e.target.value)}
+                          placeholder="****"
+                          dir="ltr"
+                          className="h-8"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setWalletSetupMode('set_pin'); setWalletSetupOpen(true) }}
+                        className="text-xs text-blue-600 hover:underline"
+                      >
+                        {lang === 'ar' ? 'نسيت كلمة المرور؟ تغيير PIN' : 'Forgot PIN? Reset'}
+                      </button>
                     </div>
                   ) : (
                     <div className="bg-red-50 border border-red-300 rounded-lg p-2">
                       <p className="text-xs text-red-700 font-semibold">
                         {lang === 'ar' ? '⚠️ لا توجد محفظة بهذا الرقم' : 'No wallet found'}
                       </p>
+                      <p className="text-xs text-red-600 mt-1">
+                        {lang === 'ar' ? 'رقم الهاتف: ' + customerPhone : 'Phone: ' + customerPhone}
+                      </p>
                       <Button
                         type="button"
                         size="sm"
                         className="mt-2 w-full"
-                        onClick={() => setWalletSetupOpen(true)}
+                        onClick={() => { setWalletSetupMode('create'); setWalletSetupOpen(true) }}
                       >
                         {lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create wallet'}
                       </Button>
@@ -1877,36 +1905,6 @@ export default function MenuPage() {
                   <p className="text-xs text-amber-700">
                     {lang === 'ar' ? 'سيتم خصم المبلغ من رصيد محفظتك' : 'Amount will be deducted from your wallet'}
                   </p>
-
-                  {/* حقل PIN - يظهر فقط إذا كانت المحفظة موجودة */}
-                  {walletInfo && (
-                    <div className="space-y-1">
-                      <Label htmlFor="walletPin" className="text-xs flex items-center gap-1">
-                        <Lock className="h-3 w-3" />
-                        {t(lang, 'walletPin')}
-                      </Label>
-                      <Input
-                        id="walletPin"
-                        type="password"
-                        value={walletPin}
-                        onChange={(e) => setWalletPin(e.target.value)}
-                        placeholder="****"
-                        dir="ltr"
-                        className="h-8"
-                      />
-                    </div>
-                  )}
-
-                  {/* رابط نسيت PIN */}
-                  {walletInfo && (
-                    <button
-                      type="button"
-                      onClick={() => setWalletSetupOpen(true)}
-                      className="text-xs text-blue-600 hover:underline"
-                    >
-                      {lang === 'ar' ? 'نسيت كلمة المرور؟ تغيير PIN' : 'Forgot PIN? Reset'}
-                    </button>
-                  )}
                 </div>
               )}
             </div>
