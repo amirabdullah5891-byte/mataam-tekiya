@@ -553,6 +553,13 @@ export default function MenuPage() {
   const [tipPercent, setTipPercent] = useState<number>(0)
   const [customTip, setCustomTip] = useState<string>('')
   const [walletPin, setWalletPin] = useState('')
+  const [walletInfo, setWalletInfo] = useState<{balance: number, name: string} | null>(null)
+  const [walletSetupOpen, setWalletSetupOpen] = useState(false)
+  const [walletSetupMode, setWalletSetupMode] = useState<'create' | 'set_pin'>('create')
+  const [walletSetupName, setWalletSetupName] = useState('')
+  const [walletSetupPin, setWalletSetupPin] = useState('')
+  const [walletSetupOldPin, setWalletSetupOldPin] = useState('')
+  const [walletSetupLoading, setWalletSetupLoading] = useState(false)
 
   // --- التقييمات ---
   const [reviewsOpen, setReviewsOpen] = useState<MenuItem | null>(null)
@@ -1008,6 +1015,99 @@ export default function MenuPage() {
     return () => clearInterval(interval)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackOpen, trackPhone])
+
+  // ============================================================
+  //                فحص المحفظة الرقمية
+  // ============================================================
+  const checkWallet = async (phone: string) => {
+    if (!phone.trim() || phone.trim().length < 9) {
+      setWalletInfo(null)
+      return
+    }
+    try {
+      const res = await fetch(`/api/public/wallet-verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phone.trim(), pin: '0000' }), // PIN وهمي للفحص
+      })
+      const json = await res.json()
+
+      if (json.requiresPinSetup) {
+        // محفظة موجودة لكن بدون PIN
+        setWalletInfo({ balance: json.balance || 0, name: '' })
+      } else if (json.valid === false && json.error?.includes('غير صحيحة')) {
+        // محفظة موجودة ولديها PIN (الخطأ يعني أن PIN الوهمي خاطئ - هذا جيد!)
+        // نحتاج لجلب الرصيد بطريقة أخرى
+        setWalletInfo({ balance: 0, name: '' })
+        // نضع placeholder ونجلب الرصيد لاحقاً عند إدخال PIN الصحيح
+      } else if (json.valid === true) {
+        setWalletInfo({ balance: json.balance, name: json.name || '' })
+      } else if (json.error?.includes('لا توجد محفظة')) {
+        setWalletInfo(null)
+      }
+    } catch {
+      // تجاهل
+    }
+  }
+
+  // فحص المحفظة عند تغيير رقم الهاتف
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (customerPhone.trim().length >= 9 && paymentMethod === 'wallet') {
+        checkWallet(customerPhone)
+      }
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [customerPhone, paymentMethod])
+
+  // ============================================================
+  //                إنشاء/تغيير محفظة
+  // ============================================================
+  const handleWalletSetup = async () => {
+    if (!customerPhone.trim()) {
+      toast.error(lang === 'ar' ? 'أدخل رقم الهاتف أولاً' : 'Enter phone first')
+      return
+    }
+    if (!walletSetupPin || walletSetupPin.length < 4) {
+      toast.error(lang === 'ar' ? 'كلمة المرور يجب أن تكون 4 أرقام على الأقل' : 'PIN must be 4+ digits')
+      return
+    }
+
+    setWalletSetupLoading(true)
+    try {
+      const res = await fetch('/api/public/wallet-setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: customerPhone.trim(),
+          name: walletSetupName.trim() || undefined,
+          pin: walletSetupPin,
+          oldPin: walletSetupOldPin || undefined,
+          action: walletSetupMode,
+        }),
+      })
+      const json = await res.json()
+
+      if (!res.ok) {
+        toast.error(json.error || 'فشل')
+        return
+      }
+
+      toast.success(json.message || 'تم بنجاح')
+      setWalletSetupOpen(false)
+      setWalletSetupPin('')
+      setWalletSetupOldPin('')
+      setWalletSetupName('')
+      setWalletPin('')
+
+      // إعادة فحص المحفظة
+      checkWallet(customerPhone)
+    } catch {
+      toast.error('خطأ في الاتصال')
+    } finally {
+      setWalletSetupLoading(false)
+    }
+  }
 
   const submitOrderRating = async () => {
     if (!rateOrderNumber) return
@@ -1748,25 +1848,65 @@ export default function MenuPage() {
                 </button>
               </div>
               {paymentMethod === 'wallet' && (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-3">
+                  {/* حالة المحفظة */}
+                  {walletInfo ? (
+                    <div className="flex items-center justify-between bg-white rounded-lg p-2 border border-amber-300">
+                      <div>
+                        <p className="text-xs text-muted-foreground">{lang === 'ar' ? 'رصيد المحفظة' : 'Balance'}</p>
+                        <p className="text-lg font-bold text-amber-700">{formatCurrency(walletInfo.balance)}</p>
+                      </div>
+                      <Badge className="bg-green-500 text-white">✓ {lang === 'ar' ? 'محفظة نشطة' : 'Active'}</Badge>
+                    </div>
+                  ) : (
+                    <div className="bg-red-50 border border-red-300 rounded-lg p-2">
+                      <p className="text-xs text-red-700 font-semibold">
+                        {lang === 'ar' ? '⚠️ لا توجد محفظة بهذا الرقم' : 'No wallet found'}
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="mt-2 w-full"
+                        onClick={() => setWalletSetupOpen(true)}
+                      >
+                        {lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create wallet'}
+                      </Button>
+                    </div>
+                  )}
+
                   <p className="text-xs text-amber-700">
-                    {lang === 'ar' ? 'سيتم خصم المبلغ من رصيد محفظتك المرتبطة برقم هاتفك' : 'Amount will be deducted from your wallet'}
+                    {lang === 'ar' ? 'سيتم خصم المبلغ من رصيد محفظتك' : 'Amount will be deducted from your wallet'}
                   </p>
-                  <div className="space-y-1">
-                    <Label htmlFor="walletPin" className="text-xs flex items-center gap-1">
-                      <Lock className="h-3 w-3" />
-                      {t(lang, 'walletPin')}
-                    </Label>
-                    <Input
-                      id="walletPin"
-                      type="password"
-                      value={walletPin}
-                      onChange={(e) => setWalletPin(e.target.value)}
-                      placeholder="****"
-                      dir="ltr"
-                      className="h-8"
-                    />
-                  </div>
+
+                  {/* حقل PIN - يظهر فقط إذا كانت المحفظة موجودة */}
+                  {walletInfo && (
+                    <div className="space-y-1">
+                      <Label htmlFor="walletPin" className="text-xs flex items-center gap-1">
+                        <Lock className="h-3 w-3" />
+                        {t(lang, 'walletPin')}
+                      </Label>
+                      <Input
+                        id="walletPin"
+                        type="password"
+                        value={walletPin}
+                        onChange={(e) => setWalletPin(e.target.value)}
+                        placeholder="****"
+                        dir="ltr"
+                        className="h-8"
+                      />
+                    </div>
+                  )}
+
+                  {/* رابط نسيت PIN */}
+                  {walletInfo && (
+                    <button
+                      type="button"
+                      onClick={() => setWalletSetupOpen(true)}
+                      className="text-xs text-blue-600 hover:underline"
+                    >
+                      {lang === 'ar' ? 'نسيت كلمة المرور؟ تغيير PIN' : 'Forgot PIN? Reset'}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -3441,6 +3581,97 @@ function LoyaltyCard({ info, lang }: { info: LoyaltyInfo; lang: Language }) {
 
       {/* زر تثبيت التطبيق (PWA) */}
       <InstallPrompt />
+
+      {/* ============ Dialog إنشاء/تغيير المحفظة ============ */}
+      <Dialog open={walletSetupOpen} onOpenChange={setWalletSetupOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              {walletSetupMode === 'create'
+                ? (lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create Wallet')
+                : (lang === 'ar' ? '🔑 تغيير كلمة مرور المحفظة' : 'Reset Wallet PIN')}
+            </DialogTitle>
+            <DialogDescription>
+              {lang === 'ar'
+                ? 'أدخل بياناتك لإنشاء محفظة رقمية آمنة'
+                : 'Enter your details to create a secure digital wallet'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {walletSetupMode === 'create' && (
+              <div>
+                <Label className="text-sm font-semibold">{lang === 'ar' ? 'الاسم' : 'Name'}</Label>
+                <Input
+                  value={walletSetupName}
+                  onChange={(e) => setWalletSetupName(e.target.value)}
+                  placeholder={lang === 'ar' ? 'اسمك الكامل' : 'Your name'}
+                  className="mt-1"
+                />
+              </div>
+            )}
+
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-2 text-xs text-blue-700">
+              📱 {lang === 'ar' ? `رقم الهاتف: ${customerPhone}` : `Phone: ${customerPhone}`}
+            </div>
+
+            {walletSetupMode === 'set_pin' && (
+              <div>
+                <Label className="text-sm font-semibold">
+                  {lang === 'ar' ? 'كلمة المرور الحالية' : 'Current PIN'}
+                </Label>
+                <Input
+                  type="password"
+                  value={walletSetupOldPin}
+                  onChange={(e) => setWalletSetupOldPin(e.target.value)}
+                  placeholder="****"
+                  dir="ltr"
+                  className="mt-1"
+                />
+              </div>
+            )}
+
+            <div>
+              <Label className="text-sm font-semibold flex items-center gap-1">
+                <Lock className="h-4 w-4" />
+                {lang === 'ar' ? 'كلمة مرور المحفظة (PIN)' : 'Wallet PIN'}
+              </Label>
+              <Input
+                type="password"
+                value={walletSetupPin}
+                onChange={(e) => setWalletSetupPin(e.target.value)}
+                placeholder="****"
+                dir="ltr"
+                className="mt-1"
+                maxLength={6}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                {lang === 'ar'
+                  ? '4-6 أرقام. احفظها جيداً - ستحتاجها لكل عملية شراء.'
+                  : '4-6 digits. Remember it - needed for every purchase.'}
+              </p>
+            </div>
+
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 text-xs text-amber-700">
+              🔒 {lang === 'ar'
+                ? 'كلمة المرور مشفرة وآمنة. لا يمكن لأحد رؤيتها.'
+                : 'Your PIN is encrypted and secure.'}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setWalletSetupOpen(false)}>
+              {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button onClick={handleWalletSetup} disabled={walletSetupLoading}>
+              {walletSetupLoading
+                ? (lang === 'ar' ? 'جارٍ...' : 'Loading...')
+                : (walletSetupMode === 'create'
+                  ? (lang === 'ar' ? 'إنشاء المحفظة' : 'Create Wallet')
+                  : (lang === 'ar' ? 'تغيير كلمة المرور' : 'Change PIN'))
+              }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
