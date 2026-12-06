@@ -167,7 +167,7 @@ export async function POST(request: NextRequest) {
         select: { id: true, balance: true },
       })
 
-      // إذا اختار الدفع من المحفظة، تحقق من الرصيد
+      // إذا اختار الدفع من المحفظة، تحقق من الرصيد (تحقق مبدئي)
       if (paymentMethod === 'wallet') {
         if (!customer) {
           return NextResponse.json(
@@ -175,6 +175,7 @@ export async function POST(request: NextRequest) {
             { status: 400 }
           )
         }
+        // التحقق المبدئي (سيتكرر داخل المعاملة مع قفل الصف)
         if (customer.balance < total) {
           return NextResponse.json(
             {
@@ -191,7 +192,57 @@ export async function POST(request: NextRequest) {
     const orderNumber = await generateOrderNumber()
 
     // إنشاء الطلب + خصم المحفظة إن لزم
+    // استخدام قفل الصف (FOR UPDATE) لمنع Race Condition
     const order = await db.$transaction(async (tx) => {
+      // إذا الدفع بالمحفظة، اقفل صف الزبون أولاً
+      let walletBalanceBefore = 0
+      let walletBalanceAfter = 0
+
+      if (paymentMethod === 'wallet' && customer) {
+        // قفل صف الزبون (SELECT FOR UPDATE)
+        const lockedCustomer = await tx.$queryRaw`
+          SELECT balance FROM "Customer" WHERE id = ${customer.id} FOR UPDATE
+        ` as any[]
+
+        if (lockedCustomer.length === 0) {
+          throw new Error('الزبون غير موجود')
+        }
+
+        walletBalanceBefore = Number(lockedCustomer[0].balance)
+
+        // التحقق النهائي من الرصيد داخل المعاملة المقفلة
+        if (walletBalanceBefore < total) {
+          throw new Error(`رصيد المحفظة غير كافٍ. الرصيد الحالي: ${walletBalanceBefore} ج.س، المطلوب: ${total} ج.س`)
+        }
+
+        walletBalanceAfter = walletBalanceBefore - total
+
+        // منع الرصيد السالب (حماية مزدوجة)
+        if (walletBalanceAfter < 0) {
+          throw new Error('لا يمكن خصم المبلغ - الرصيد غير كافٍ')
+        }
+
+        // خصم المبلغ
+        await tx.customer.update({
+          where: { id: customer.id },
+          data: { balance: walletBalanceAfter },
+        })
+
+        // تسجيل معاملة الخصم
+        await tx.walletTransaction.create({
+          data: {
+            customerId: customer.id,
+            type: 'payment',
+            amount: -total,
+            balanceBefore: walletBalanceBefore,
+            balanceAfter: walletBalanceAfter,
+            description: `دفع طلب ${orderNumber}`,
+            reference: orderNumber,
+          },
+        })
+      }
+
+      // إنشاء الطلب
       const newOrder = await tx.customerOrder.create({
         data: {
           orderNumber,
@@ -211,34 +262,11 @@ export async function POST(request: NextRequest) {
           address: address?.trim() || null,
           itemCount,
           cashierCode: cashierUser?.cashierCode || null,
-          orderSource, // 'customer' للزبون، 'cashier' للكاشير
+          orderSource,
           items: { create: orderItemsData },
         },
         include: { items: true },
       })
-
-      // خصم من المحفظة إن كان الدفع منها
-      if (paymentMethod === 'wallet' && customer) {
-        const balanceBefore = customer.balance
-        const balanceAfter = balanceBefore - total
-
-        await tx.customer.update({
-          where: { id: customer.id },
-          data: { balance: balanceAfter },
-        })
-
-        await tx.walletTransaction.create({
-          data: {
-            customerId: customer.id,
-            type: 'payment',
-            amount: -total,
-            balanceBefore,
-            balanceAfter,
-            description: `دفع طلب ${orderNumber}`,
-            reference: orderNumber,
-          },
-        })
-      }
 
       return newOrder
     })

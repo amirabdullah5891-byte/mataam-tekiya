@@ -30,20 +30,39 @@ export async function GET() {
         })
 
         if (fullOrder && fullOrder.paymentMethod === 'wallet' && fullOrder.customerId) {
-          const customer = fullOrder.customer
-          if (customer) {
-            const balanceBefore = customer.balance
-            const balanceAfter = balanceBefore + fullOrder.total
+          // منع الاسترجاع المزدوج
+          const existingRefund = await db.walletTransaction.findFirst({
+            where: {
+              customerId: fullOrder.customerId,
+              type: 'refund',
+              reference: fullOrder.orderNumber,
+            },
+            select: { id: true },
+          })
 
+          if (!existingRefund) {
+            // استرجاع آمن بقفل الصف
             await db.$transaction(async (tx) => {
+              const lockedRows = await tx.$queryRaw`
+                SELECT balance FROM "Customer" WHERE id = ${fullOrder.customerId} FOR UPDATE
+              ` as any[]
+
+              if (lockedRows.length === 0) return
+
+              const balanceBefore = Number(lockedRows[0].balance)
+              const balanceAfter = balanceBefore + fullOrder.total
+
+              // حد أقصى للرصيد
+              if (balanceAfter > 1000000) return
+
               await tx.customer.update({
-                where: { id: customer.id },
+                where: { id: fullOrder.customerId },
                 data: { balance: balanceAfter },
               })
 
               await tx.walletTransaction.create({
                 data: {
-                  customerId: customer.id,
+                  customerId: fullOrder.customerId,
                   type: 'refund',
                   amount: fullOrder.total,
                   balanceBefore,

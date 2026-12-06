@@ -83,59 +83,89 @@ export async function PUT(
     }
 
     // معالجة الإلغاء مع استرجاع المحفظة
+    // منع الاسترجاع المزدوج: التحقق من عدم وجود معاملة استرجاع سابقة
     if (status === 'cancelled' && existing.paymentMethod === 'wallet' && existing.customerId) {
-      const customer = existing.customer
-      if (customer) {
-        const balanceBefore = customer.balance
-        const balanceAfter = balanceBefore + existing.total
+      // فحص: هل تم استرجاع المبلغ بالفعل لهذا الطلب؟
+      const existingRefund = await db.walletTransaction.findFirst({
+        where: {
+          customerId: existing.customerId,
+          type: 'refund',
+          reference: existing.orderNumber,
+        },
+        select: { id: true },
+      })
 
-        await db.$transaction(async (tx) => {
-          await tx.customer.update({
-            where: { id: customer.id },
-            data: { balance: balanceAfter },
-          })
+      if (existingRefund) {
+        return NextResponse.json({
+          error: 'تم استرجاع المبلغ لهذا الطلب بالفعل'
+        }, { status: 400 })
+      }
 
-          await tx.walletTransaction.create({
-            data: {
-              customerId: customer.id,
-              type: 'refund',
-              amount: existing.total,
-              balanceBefore,
-              balanceAfter,
-              description: `استرجاع طلب ملغى ${existing.orderNumber}`,
-              reference: existing.orderNumber,
-            },
-          })
+      // استرجاع آمن بقفل الصف
+      await db.$transaction(async (tx) => {
+        // قفل صف الزبون
+        const lockedRows = await tx.$queryRaw`
+          SELECT balance FROM "Customer" WHERE id = ${existing.customerId} FOR UPDATE
+        ` as any[]
 
-          const updated = await tx.customerOrder.update({
-            where: { id },
-            data,
-            include: { items: true },
-          })
-
-          return updated
-        })
-
-        // إرسال إشعار SMS للزبون
-        if (existing.customerPhone) {
-          await db.notification.create({
-            data: {
-              customerPhone: existing.customerPhone,
-              customerName: existing.customerName,
-              message: getStatusMessage('cancelled', existing.orderNumber, existing.total),
-              type: 'order_status',
-              reference: existing.orderNumber,
-              status: 'sent',
-              sentAt: new Date(),
-            },
-          })
+        if (lockedRows.length === 0) {
+          throw new Error('الزبون غير موجود')
         }
 
-        return NextResponse.json({
-          success: true,
-          message: `تم إلغاء الطلب واسترجاع ${existing.total} ج.س لمحفظة الزبون`,
+        const balanceBefore = Number(lockedRows[0].balance)
+        const balanceAfter = balanceBefore + existing.total
+
+        // حد أقصى للرصيد لمنع التضخيم
+        const MAX_BALANCE = 1000000
+        if (balanceAfter > MAX_BALANCE) {
+          throw new Error(`الحد الأقصى لرصيد المحفظة هو ${MAX_BALANCE} ج.س`)
+        }
+
+        await tx.customer.update({
+          where: { id: existing.customerId },
+          data: { balance: balanceAfter },
+        })
+
+        await tx.walletTransaction.create({
+          data: {
+            customerId: existing.customerId,
+            type: 'refund',
+            amount: existing.total,
+            balanceBefore,
+            balanceAfter,
+            description: `استرجاع طلب ملغى ${existing.orderNumber}`,
+            reference: existing.orderNumber,
+          },
+        })
+
+        const updated = await tx.customerOrder.update({
+          where: { id },
+          data,
+          include: { items: true },
+        })
+
+        return updated
+      })
+
+      // إرسال إشعار SMS للزبون
+      if (existing.customerPhone) {
+        await db.notification.create({
+          data: {
+            customerPhone: existing.customerPhone,
+            customerName: existing.customerName,
+            message: getStatusMessage('cancelled', existing.orderNumber, existing.total),
+            type: 'order_status',
+            reference: existing.orderNumber,
+            status: 'sent',
+            sentAt: new Date(),
+          },
         })
       }
+
+      return NextResponse.json({
+        success: true,
+        message: `تم إلغاء الطلب واسترجاع ${existing.total} ج.س لمحفظة الزبون`,
+      })
     }
 
     const updated = await db.customerOrder.update({
