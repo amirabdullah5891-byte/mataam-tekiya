@@ -2025,11 +2025,9 @@ export default function MenuPage() {
                       <button
                         type="button"
                         onClick={() => { 
+                          setWalletSetupMode('set_pin')
                           setCheckoutOpen(false)
-                          setTimeout(() => {
-                            setWalletSetupMode('set_pin')
-                            setWalletSetupOpen(true)
-                          }, 300)
+                          setWalletSetupOpen(true)
                         }}
                         className="text-xs text-blue-600 hover:underline"
                       >
@@ -2049,11 +2047,9 @@ export default function MenuPage() {
                         size="sm"
                         className="mt-2 w-full"
                         onClick={() => { 
+                          setWalletSetupMode('create')
                           setCheckoutOpen(false)
-                          setTimeout(() => {
-                            setWalletSetupMode('create')
-                            setWalletSetupOpen(true)
-                          }, 300)
+                          setWalletSetupOpen(true)
                         }}
                       >
                         {lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create wallet'}
