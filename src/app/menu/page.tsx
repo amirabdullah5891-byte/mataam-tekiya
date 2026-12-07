@@ -2034,6 +2034,148 @@ export default function MenuPage() {
                         {lang === 'ar' ? 'نسيت كلمة المرور؟ تغيير PIN' : 'Forgot PIN? Reset'}
                       </button>
                     </div>
+                  ) : showWalletForm ? (
+                    /* نموذج إنشاء المحفظة - يظهر مكان رسالة "لا توجد محفظة" */
+                    <div className="bg-blue-50 border-2 border-blue-300 rounded-lg p-3 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-bold text-sm text-blue-700 flex items-center gap-1">
+                          <Wallet className="h-4 w-4" />
+                          {walletSetupMode === 'create'
+                            ? (lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create Wallet')
+                            : (lang === 'ar' ? '🔑 تغيير كلمة المرور' : 'Change PIN')}
+                        </h4>
+                        <button type="button" onClick={() => setShowWalletForm(false)}>
+                          <X className="h-4 w-4 text-muted-foreground" />
+                        </button>
+                      </div>
+
+                      {walletSetupMode === 'create' && (
+                        <div>
+                          <Label className="text-xs font-semibold">{lang === 'ar' ? 'الاسم' : 'Name'}</Label>
+                          <Input
+                            value={walletSetupName}
+                            onChange={(e) => setWalletSetupName(e.target.value)}
+                            placeholder={lang === 'ar' ? 'اسمك الكامل' : 'Your name'}
+                            className="mt-1 h-8"
+                          />
+                        </div>
+                      )}
+
+                      {walletSetupMode === 'set_pin' && (
+                        <div>
+                          <Label className="text-xs font-semibold">{lang === 'ar' ? 'كلمة المرور الحالية' : 'Current PIN'}</Label>
+                          <Input
+                            type="password"
+                            value={walletSetupOldPin}
+                            onChange={(e) => setWalletSetupOldPin(e.target.value)}
+                            placeholder="****"
+                            dir="ltr"
+                            className="mt-1 h-8"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <Label className="text-xs font-semibold flex items-center gap-1">
+                          <Lock className="h-3 w-3" />
+                          {lang === 'ar' ? 'كلمة مرور المحفظة (PIN)' : 'Wallet PIN'}
+                        </Label>
+                        <Input
+                          type="password"
+                          value={walletSetupPin}
+                          onChange={(e) => setWalletSetupPin(e.target.value)}
+                          placeholder="****"
+                          dir="ltr"
+                          className="mt-1 h-8"
+                          maxLength={6}
+                        />
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {lang === 'ar' ? '4-6 أرقام' : '4-6 digits'}
+                        </p>
+                      </div>
+
+                      {/* البصمة */}
+                      <div className="flex items-center gap-2 bg-white rounded-lg p-2 border border-blue-200">
+                        <input
+                          type="checkbox"
+                          id="useBiometric"
+                          checked={useBiometric}
+                          onChange={(e) => setUseBiometric(e.target.checked)}
+                          className="w-4 h-4"
+                        />
+                        <Label htmlFor="useBiometric" className="text-xs flex items-center gap-1 cursor-pointer">
+                          <Fingerprint className="h-3 w-3 text-blue-600" />
+                          {lang === 'ar' ? 'تفعيل البصمة (Touch ID / Face ID)' : 'Enable Biometric'}
+                        </Label>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <Button type="button" variant="outline" size="sm" className="flex-1" onClick={() => setShowWalletForm(false)}>
+                          {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="flex-1"
+                          disabled={walletSetupLoading}
+                          onClick={async () => {
+                            if (!customerPhone.trim()) {
+                              toast.error(lang === 'ar' ? 'أدخل رقم الهاتف أولاً' : 'Enter phone first')
+                              return
+                            }
+                            if (!walletSetupPin || walletSetupPin.length < 4) {
+                              toast.error(lang === 'ar' ? 'كلمة المرور 4 أرقام على الأقل' : 'PIN must be 4+')
+                              return
+                            }
+                            setWalletSetupLoading(true)
+                            try {
+                              const res = await fetch('/api/public/wallet-setup', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  phone: customerPhone.trim(),
+                                  name: walletSetupName.trim() || undefined,
+                                  pin: walletSetupPin,
+                                  oldPin: walletSetupOldPin || undefined,
+                                  action: walletSetupMode,
+                                }),
+                              })
+                              const json = await res.json()
+                              if (!res.ok) {
+                                toast.error(json.error || 'فشل')
+                                return
+                              }
+                              toast.success(json.message || 'تم بنجاح')
+                              setShowWalletForm(false)
+                              setWalletSetupPin('')
+                              setWalletSetupOldPin('')
+                              setWalletSetupName('')
+                              setWalletPin('')
+                              if (useBiometric && walletSetupMode === 'create') {
+                                const bioResult = await registerBiometric(customerPhone)
+                                if (bioResult.success) {
+                                  setBiometricEnabled(true)
+                                  localStorage.setItem('biometric_enabled', 'true')
+                                  toast.success(lang === 'ar' ? '✅ تم تفعيل البصمة' : 'Biometric enabled')
+                                }
+                              }
+                              await checkWallet(customerPhone)
+                            } catch {
+                              toast.error('خطأ في الاتصال')
+                            } finally {
+                              setWalletSetupLoading(false)
+                            }
+                          }}
+                        >
+                          {walletSetupLoading
+                            ? (lang === 'ar' ? 'جارٍ...' : '...')
+                            : (walletSetupMode === 'create'
+                              ? (lang === 'ar' ? 'إنشاء' : 'Create')
+                              : (lang === 'ar' ? 'تغيير' : 'Change'))
+                          }
+                        </Button>
+                      </div>
+                    </div>
                   ) : (
                     <div className="bg-red-50 border border-red-300 rounded-lg p-2">
                       <p className="text-xs text-red-700 font-semibold">
@@ -2112,149 +2254,6 @@ export default function MenuPage() {
               </div>
             </div>
 
-            {/* نموذج إنشاء/تغيير المحفظة (داخل نفس Dialog) */}
-            {showWalletForm && (
-              <div className="bg-blue-50 border-2 border-blue-300 rounded-lg p-3 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-sm text-blue-700 flex items-center gap-1">
-                    <Wallet className="h-4 w-4" />
-                    {walletSetupMode === 'create'
-                      ? (lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create Wallet')
-                      : (lang === 'ar' ? '🔑 تغيير كلمة المرور' : 'Change PIN')}
-                  </h4>
-                  <button type="button" onClick={() => setShowWalletForm(false)}>
-                    <X className="h-4 w-4 text-muted-foreground" />
-                  </button>
-                </div>
-
-                {walletSetupMode === 'create' && (
-                  <div>
-                    <Label className="text-xs font-semibold">{lang === 'ar' ? 'الاسم' : 'Name'}</Label>
-                    <Input
-                      value={walletSetupName}
-                      onChange={(e) => setWalletSetupName(e.target.value)}
-                      placeholder={lang === 'ar' ? 'اسمك الكامل' : 'Your name'}
-                      className="mt-1 h-8"
-                    />
-                  </div>
-                )}
-
-                {walletSetupMode === 'set_pin' && (
-                  <div>
-                    <Label className="text-xs font-semibold">{lang === 'ar' ? 'كلمة المرور الحالية' : 'Current PIN'}</Label>
-                    <Input
-                      type="password"
-                      value={walletSetupOldPin}
-                      onChange={(e) => setWalletSetupOldPin(e.target.value)}
-                      placeholder="****"
-                      dir="ltr"
-                      className="mt-1 h-8"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <Label className="text-xs font-semibold flex items-center gap-1">
-                    <Lock className="h-3 w-3" />
-                    {lang === 'ar' ? 'كلمة مرور المحفظة (PIN)' : 'Wallet PIN'}
-                  </Label>
-                  <Input
-                    type="password"
-                    value={walletSetupPin}
-                    onChange={(e) => setWalletSetupPin(e.target.value)}
-                    placeholder="****"
-                    dir="ltr"
-                    className="mt-1 h-8"
-                    maxLength={6}
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {lang === 'ar' ? '4-6 أرقام' : '4-6 digits'}
-                  </p>
-                </div>
-
-                {/* البصمة */}
-                <div className="flex items-center gap-2 bg-white rounded-lg p-2 border border-blue-200">
-                  <input
-                    type="checkbox"
-                    id="useBiometric"
-                    checked={useBiometric}
-                    onChange={(e) => setUseBiometric(e.target.checked)}
-                    className="w-4 h-4"
-                  />
-                  <Label htmlFor="useBiometric" className="text-xs flex items-center gap-1 cursor-pointer">
-                    <Fingerprint className="h-3 w-3 text-blue-600" />
-                    {lang === 'ar' ? 'تفعيل البصمة (Touch ID / Face ID)' : 'Enable Biometric'}
-                  </Label>
-                </div>
-
-                <div className="flex gap-2">
-                  <Button type="button" variant="outline" size="sm" className="flex-1" onClick={() => setShowWalletForm(false)}>
-                    {lang === 'ar' ? 'إلغاء' : 'Cancel'}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="flex-1"
-                    disabled={walletSetupLoading}
-                    onClick={async () => {
-                      if (!customerPhone.trim()) {
-                        toast.error(lang === 'ar' ? 'أدخل رقم الهاتف أولاً' : 'Enter phone first')
-                        return
-                      }
-                      if (!walletSetupPin || walletSetupPin.length < 4) {
-                        toast.error(lang === 'ar' ? 'كلمة المرور 4 أرقام على الأقل' : 'PIN must be 4+')
-                        return
-                      }
-                      setWalletSetupLoading(true)
-                      try {
-                        const res = await fetch('/api/public/wallet-setup', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            phone: customerPhone.trim(),
-                            name: walletSetupName.trim() || undefined,
-                            pin: walletSetupPin,
-                            oldPin: walletSetupOldPin || undefined,
-                            action: walletSetupMode,
-                          }),
-                        })
-                        const json = await res.json()
-                        if (!res.ok) {
-                          toast.error(json.error || 'فشل')
-                          return
-                        }
-                        toast.success(json.message || 'تم بنجاح')
-                        setShowWalletForm(false)
-                        setWalletSetupPin('')
-                        setWalletSetupOldPin('')
-                        setWalletSetupName('')
-                        setWalletPin('')
-                        if (useBiometric && walletSetupMode === 'create') {
-                          const bioResult = await registerBiometric(customerPhone)
-                          if (bioResult.success) {
-                            setBiometricEnabled(true)
-                            localStorage.setItem('biometric_enabled', 'true')
-                            toast.success(lang === 'ar' ? '✅ تم تفعيل البصمة' : 'Biometric enabled')
-                          }
-                        }
-                        await checkWallet(customerPhone)
-                      } catch {
-                        toast.error('خطأ في الاتصال')
-                      } finally {
-                        setWalletSetupLoading(false)
-                      }
-                    }}
-                  >
-                    {walletSetupLoading
-                      ? (lang === 'ar' ? 'جارٍ...' : '...')
-                      : (walletSetupMode === 'create'
-                        ? (lang === 'ar' ? 'إنشاء' : 'Create')
-                        : (lang === 'ar' ? 'تغيير' : 'Change'))
-                    }
-                  </Button>
-                </div>
-              </div>
-            )}
 
             <Button
               onClick={handleSubmitOrder}
