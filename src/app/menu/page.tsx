@@ -10,7 +10,7 @@ import {
   Flame, Leaf, Wheat, Sparkles, ChefHat, TrendingUp, Tag, Crown,
   Bot, Package, Gift, Award, ChevronLeft, ChevronRight,
   Mic, Square, Info, Heart, ShoppingCart as CartIcon,
-  Languages, Trophy, Coins, User, Lock,
+  Languages, Trophy, Coins, User, Lock, Fingerprint,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,6 +38,7 @@ import { RESTAURANT_INFO } from '@/lib/restaurant'
 import { getDishImage, getCategoryIcon, getCategoryColor } from '@/lib/dish-images'
 import { playSound } from '@/lib/sounds'
 import { InstallPrompt } from '@/components/restaurant/install-prompt'
+import { isBiometricSupported, registerBiometric, verifyBiometric } from '@/lib/biometric'
 
 // ============================================================
 //                    الأنواع (Types)
@@ -560,6 +561,18 @@ export default function MenuPage() {
   const [walletSetupPin, setWalletSetupPin] = useState('')
   const [walletSetupOldPin, setWalletSetupOldPin] = useState('')
   const [walletSetupLoading, setWalletSetupLoading] = useState(false)
+  const [useBiometric, setUseBiometric] = useState(false)
+  const [biometricEnabled, setBiometricEnabled] = useState(false)
+
+  // فحص البصمة المحفوظة عند التحميل
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('biometric_enabled') === 'true'
+      if (saved && isBiometricSupported()) {
+        setBiometricEnabled(true)
+      }
+    }
+  }, [])
 
   // --- طلب شحن المحفظة ---
   const [topupRequestOpen, setTopupRequestOpen] = useState(false)
@@ -1110,8 +1123,21 @@ export default function MenuPage() {
       setWalletSetupName('')
       setWalletPin('')
 
-      // إعادة فحص المحفظة
-      checkWallet(customerPhone)
+      // إذا اختار البصمة، سجلها
+      if (useBiometric && walletSetupMode === 'create') {
+        const bioResult = await registerBiometric(json.customer?.id || customerPhone)
+        if (bioResult.success) {
+          setBiometricEnabled(true)
+          localStorage.setItem('biometric_enabled', 'true')
+          toast.success(lang === 'ar' ? '✅ تم تفعيل البصمة' : 'Biometric enabled')
+        } else if (bioResult.error !== 'تم إلغاء العملية') {
+          toast.error(bioResult.error || 'فشل تفعيل البصمة')
+        }
+      }
+
+      // إعادة فتح صفحة الدفع + فحص المحفظة
+      await checkWallet(customerPhone)
+      setCheckoutOpen(true)
     } catch {
       toast.error('خطأ في الاتصال')
     } finally {
@@ -1959,25 +1985,46 @@ export default function MenuPage() {
                         </div>
                         <Badge className="bg-green-500 text-white">✓ {lang === 'ar' ? 'محفظة نشطة' : 'Active'}</Badge>
                       </div>
-                      {/* حقل PIN */}
+                      {/* حقل PIN + زر البصمة */}
                       <div className="space-y-1">
                         <Label htmlFor="walletPin" className="text-xs flex items-center gap-1">
                           <Lock className="h-3 w-3" />
                           {t(lang, 'walletPin')}
                         </Label>
-                        <Input
-                          id="walletPin"
-                          type="password"
-                          value={walletPin}
-                          onChange={(e) => setWalletPin(e.target.value)}
-                          placeholder="****"
-                          dir="ltr"
-                          className="h-8"
-                        />
+                        <div className="flex gap-2">
+                          <Input
+                            id="walletPin"
+                            type="password"
+                            value={walletPin}
+                            onChange={(e) => setWalletPin(e.target.value)}
+                            placeholder="****"
+                            dir="ltr"
+                            className="h-8 flex-1"
+                          />
+                          {biometricEnabled && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-3"
+                              onClick={async () => {
+                                const result = await verifyBiometric()
+                                if (result.success) {
+                                  setWalletPin('__biometric_verified__')
+                                  toast.success(lang === 'ar' ? '✅ تم التحقق بالبصمة' : 'Biometric verified')
+                                } else {
+                                  toast.error(result.error || 'فشل التحقق')
+                                }
+                              }}
+                            >
+                              <Fingerprint className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => { setWalletSetupMode('set_pin'); setWalletSetupOpen(true) }}
+                        onClick={() => { setCheckoutOpen(false); setWalletSetupMode('set_pin'); setWalletSetupOpen(true) }}
                         className="text-xs text-blue-600 hover:underline"
                       >
                         {lang === 'ar' ? 'نسيت كلمة المرور؟ تغيير PIN' : 'Forgot PIN? Reset'}
@@ -1995,7 +2042,7 @@ export default function MenuPage() {
                         type="button"
                         size="sm"
                         className="mt-2 w-full"
-                        onClick={() => { setWalletSetupMode('create'); setWalletSetupOpen(true) }}
+                        onClick={() => { setCheckoutOpen(false); setWalletSetupMode('create'); setWalletSetupOpen(true) }}
                       >
                         {lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create wallet'}
                       </Button>
@@ -3768,6 +3815,37 @@ function LoyaltyCard({ info, lang }: { info: LoyaltyInfo; lang: Language }) {
                   ? '4-6 أرقام. احفظها جيداً - ستحتاجها لكل عملية شراء.'
                   : '4-6 digits. Remember it - needed for every purchase.'}
               </p>
+            </div>
+
+            {/* خيار البصمة (Biometric) */}
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="useBiometric"
+                  checked={useBiometric}
+                  onChange={(e) => setUseBiometric(e.target.checked)}
+                  className="w-4 h-4"
+                />
+                <Label htmlFor="useBiometric" className="text-sm font-semibold flex items-center gap-1 cursor-pointer">
+                  <Fingerprint className="h-4 w-4 text-blue-600" />
+                  {lang === 'ar' ? 'تفعيل البصمة (Touch ID / Face ID)' : 'Enable Biometric'}
+                </Label>
+              </div>
+              {useBiometric && (
+                <p className="text-xs text-blue-600">
+                  {lang === 'ar'
+                    ? 'يمكنك الدفع بالمحفظة باستخدام البصمة بدلاً من PIN'
+                    : 'Pay with fingerprint instead of PIN'}
+                </p>
+              )}
+              {!useBiometric && (
+                <p className="text-xs text-muted-foreground">
+                  {lang === 'ar'
+                    ? 'اختياري: استخدم بصمة جوالك للدفع السريع'
+                    : 'Optional: use fingerprint for faster checkout'}
+                </p>
+              )}
             </div>
 
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 text-xs text-amber-700">
