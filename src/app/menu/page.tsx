@@ -2024,7 +2024,13 @@ export default function MenuPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => { setCheckoutOpen(false); setWalletSetupMode('set_pin'); setWalletSetupOpen(true) }}
+                        onClick={() => { 
+                          setCheckoutOpen(false)
+                          setTimeout(() => {
+                            setWalletSetupMode('set_pin')
+                            setWalletSetupOpen(true)
+                          }, 300)
+                        }}
                         className="text-xs text-blue-600 hover:underline"
                       >
                         {lang === 'ar' ? 'نسيت كلمة المرور؟ تغيير PIN' : 'Forgot PIN? Reset'}
@@ -2042,7 +2048,13 @@ export default function MenuPage() {
                         type="button"
                         size="sm"
                         className="mt-2 w-full"
-                        onClick={() => { setCheckoutOpen(false); setWalletSetupMode('create'); setWalletSetupOpen(true) }}
+                        onClick={() => { 
+                          setCheckoutOpen(false)
+                          setTimeout(() => {
+                            setWalletSetupMode('create')
+                            setWalletSetupOpen(true)
+                          }, 300)
+                        }}
                       >
                         {lang === 'ar' ? '💳 إنشاء محفظة جديدة' : 'Create wallet'}
                       </Button>
